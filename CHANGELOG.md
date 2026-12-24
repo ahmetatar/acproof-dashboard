@@ -12,3 +12,5 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `acproof-dashboard`: a local, read-only page for the acproof project you are in. It shows whether the loop runs, the
   current feature with its step, iteration, tasks and acceptance criteria, the phases with their dependencies, and what
   waits on you, with the command to copy.
+- A Claude Code plugin, `acproof-dashboard`, whose hooks record that the loop stopped when you interrupt the agent, an
+  API error ends its turn or the session ends.

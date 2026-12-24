@@ -4,17 +4,17 @@ const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
 const STEPS = ['Spec', 'Approval', 'Build', 'Verify', 'Evaluate', 'Done'];
 
-/** What a state is called, and how far its plates are out of register (1: not started, 0: done). */
+/** What a state is called. */
 const STATES = {
-  'no-spec': ['No spec yet', 1],
-  draft: ['Spec waits for approval', 0.85],
-  approved: ['Approved, not verified yet', 0.7],
-  'lock-broken': ['A locked file changed', 0.7],
-  stale: ['Changed since the last verify', 0.6],
-  failing: ['The last verify failed', 0.55],
-  unevaluated: ['Tests pass, not judged yet', 0.35],
-  'needs-human': ['Needs your sign-off', 0.2],
-  done: ['Done', 0],
+  'no-spec': 'No spec yet',
+  draft: 'Spec waits for approval',
+  approved: 'Approved, not verified yet',
+  'lock-broken': 'A locked file changed',
+  stale: 'Changed since the last verify',
+  failing: 'The last verify failed',
+  unevaluated: 'Tests pass, not judged yet',
+  'needs-human': 'Needs your sign-off',
+  done: 'Done',
 };
 const VERDICTS = {
   pass: ['Passed', 'done'],
@@ -34,7 +34,21 @@ const WHY = {
   cap: 'Reached the iteration limit',
   'no-change': 'Nothing changed since the last turn',
   ended: 'The agent ended its turn',
+  interrupted: 'You interrupted it',
+  'api-error': 'An API error ended its turn',
+  'session-end': 'The session ended',
 };
+
+/** Said under the state, for fun; what is really going on is always on the line below. */
+const QUIPS = {
+  working: ['Running in circles, on purpose', 'Leg day, again', 'Chasing green ticks', 'No snacks until it passes', 'Going nowhere, making progress', 'This wheel ships code'],
+  waiting: ['Walking it off', 'A gentle lap while others work', 'Keeping its legs warm'],
+  stopped: ['Napping in the wheel', 'Do not poke', 'Dreaming of green tests'],
+  done: ['Look, no failing tests', 'Victory lap completed'],
+  unknown: ['Is this thing on?'],
+};
+/** Who moves a feature on at each step. */
+const OWNERS = { Spec: 'agent', Approval: 'you', Build: 'agent', Verify: 'agent', Evaluate: 'agent', Done: 'you' };
 
 let snapshot = null;
 let seenAt = null;
@@ -61,6 +75,26 @@ function icon(name) {
   use.setAttribute('href', `#i-${name}`);
   svg.append(use);
   return svg;
+}
+
+function shape(tag, attributes) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attributes)) el.setAttribute(k, v);
+  return el;
+}
+
+/**
+ * A title with places to break: after `_`, `/` and `.`, and by rough syllables (with a hyphen that shows only there) in
+ * a word too long for a card. A shorter word is never split.
+ */
+const breakable = (title) => title.replace(/([_/.])(?=\w)/g, '$1\u200b').replace(/\p{L}{18,}/gu, (word) => word
+  .replace(/(?<=\p{L}{3})(?<=[aeıioöuüâîûyàéèêáíóúäå])(?=[^aeıioöuüâîûyàéèêáíóúäå][aeıioöuüâîûyàéèêáíóúäå]\p{L}{2})/giu, '\u00ad')
+  .replace(/(?<=\p{L}{2}[^aeıioöuüâîûyàéèêáíóúäå\u00ad])(?=[^aeıioöuüâîûyàéèêáíóúäå\u00ad][aeıioöuüâîûyàéèêáíóúäå]\p{L}{2})/giu, '\u00ad'));
+
+/** Fills a bar, one segment per item; past `most` they would blur, so each then stands for more than one. */
+function drawBar(el, done, total, most) {
+  const shown = Math.min(total, most);
+  keyed(el, Array.from({ length: shown }, (_, i) => i), String, () => h('i'), (x, i) => { x.className = i < Math.floor((done / total) * shown + 1e-9) ? 'on' : ''; });
 }
 
 /** An AC's id and title, told apart by their type. */
@@ -95,30 +129,12 @@ function keyed(parent, items, key, create, update) {
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const feature = (id) => snapshot?.features.find((f) => f.id === id);
 const isHuman = (f) => f.state === 'draft' || f.state === 'needs-human';
-const stateLabel = (f) => (f.merged ? 'Merged' : f.step === 'Verify' ? 'Verifying now' : STATES[f.state]?.[0] ?? f.state);
-const register = (f) => (f.step === 'Verify' ? 0.45 : STATES[f.state]?.[1] ?? 1);
+const stateLabel = (f) => (f.merged ? 'Merged' : f.step === 'Verify' ? 'Verifying now' : STATES[f.state] ?? f.state);
 
-/** A title in its three plates, `r` out of register. A new title comes in from far out and settles. */
-function setPlates(el, text, r) {
-  if (el.parentElement.tagName === 'H1') el.parentElement.className = text.length > 34 ? 'longer' : text.length > 17 ? 'long' : '';
-  const target = String(r);
-  if (el.dataset.text !== text) {
-    el.textContent = text;
-    el.dataset.text = text;
-    settle(el, 2.2, target);
-  } else if (el.dataset.r !== target) {
-    if (r === 0) settle(el, 3.5, target); // done: the plates part once more, then lock into place
-    else el.style.setProperty('--r', target);
-  }
-  el.dataset.r = target;
-}
-
-function settle(el, from, to) {
-  el.classList.add('set');
-  el.style.setProperty('--r', String(from));
-  getComputedStyle(el, '::before').translate; // applies the start before the transition is back on
-  el.classList.remove('set');
-  el.style.setProperty('--r', to);
+/** The headline: the longer it is, the smaller it is set. */
+function setHeadline(text) {
+  setText($('headline-text'), breakable(text));
+  $('headline').className = text.length > 34 ? 'longer' : text.length > 17 ? 'long' : '';
 }
 
 function age(at) {
@@ -140,7 +156,6 @@ function draw() {
   setText($('branch'), s.project.branch ?? '');
   setText($('phase-run'), s.phaseRun ? `Building phase ${s.phaseRun.phase}, switched feature ${plural(s.phaseRun.move, 'time')} (limit ${s.phaseRun.max})` : '');
   $('main').hidden = false;
-  $('legend').hidden = s.features.length === 0;
   drawHero(s);
   drawLoop(s);
   drawTickets(s);
@@ -179,46 +194,59 @@ function drawHero(s) {
   $('steps').hidden = !f;
   $('measures').hidden = !f;
   const state = $('job-state');
-  $('rings').style.setProperty('--r', String(f ? register(f) : total ? 1 - done / total : 1));
   if (!f) {
     setText($('job-id'), s.project.branch ? `on ${s.project.branch}` : '');
-    if (total) setPlates($('headline-text'), done === total ? `All ${plural(total, 'feature')} done` : `${done} of ${plural(total, 'feature')} done`, 1 - done / total);
-    else setPlates($('headline-text'), s.loaded ? 'No features yet' : s.project.name, 1);
+    if (total) setHeadline(done === total ? `All ${plural(total, 'feature')} done` : `${done} of ${plural(total, 'feature')} done`);
+    else setHeadline(s.loaded ? 'No features yet' : s.project.name);
     state.dataset.state = '';
     state.replaceChildren(!total && s.loaded ? 'Plan them with the acproof:plan skill.' : total ? 'No feature branch is checked out.' : '');
     return;
   }
   setText($('job-id'), f.id);
-  setPlates($('headline-text'), f.title, register(f));
+  setHeadline(f.title);
   drawState(state, f);
 
   const at = STEPS.indexOf(f.step);
-  keyed($('steps'), STEPS, (x) => x, (x) => h('li', {}, h('span', { className: 'dot' }, icon('done')), x), (li, x) => {
+  const yours = isHuman(f) || s.waiting.some((w) => w.id === f.id);
+  const runs = online && s.loop && s.loop.state !== 'stopped' && (!s.loop.feature || s.loop.feature === f.id);
+  keyed($('steps'), STEPS, (x) => x, (x) => h('li', {}, h('span', { className: 'owner' }), h('span', { className: 'dot' }, icon('done')), h('span', { className: 'step-name' }, x)), (li, x) => {
     const i = STEPS.indexOf(x);
-    li.className = i < at ? 'past' : i > at ? '' : x === 'Done' ? 'now end' : 'now';
-    if (i === at) li.setAttribute('aria-current', 'step');
+    const now = i === at;
+    li.className = i < at ? 'past' : now ? 'now' : '';
+    li.classList.toggle('end', now && x === 'Done');
+    li.classList.toggle('turn', now && yours);
+    li.classList.toggle('live', now && (yours || (runs && x !== 'Done')));
+    if (now) li.setAttribute('aria-current', 'step');
     else li.removeAttribute('aria-current');
-    const tag = li.querySelector('.you');
-    if (i === at && isHuman(f)) { if (!tag) li.append(h('br'), h('span', { className: 'you' }, 'You')); }
-    else if (tag) { tag.previousSibling.remove(); tag.remove(); }
+    const owner = now && yours ? 'you' : OWNERS[x];
+    li.dataset.owner = owner;
+    setText(li.querySelector('.owner'), now && yours ? 'Your turn' : owner === 'you' ? 'You' : 'Agent');
   });
 
   setText($('ac-tally'), f.acs.length ? `${f.acsPassed} of ${f.acs.length} passed` : '');
+  const dense = f.acs.length > 24;
+  $('strip').classList.toggle('dense', dense);
   keyed($('strip'), f.acs, (a) => `${f.id}/${a.id}`, (a) => {
     const b = h('button', { type: 'button', className: 'patch', onclick: () => openDetail(f.id, a.id) });
     b.onpointerenter = b.onfocus = () => readAc(a.id);
     b.onpointerleave = b.onblur = () => readAc(null);
     return b;
   }, (b, a) => {
-    if (b.dataset.verdict !== a.verdict) b.replaceChildren(icon(VERDICTS[a.verdict]?.[1] ?? 'no-spec'), a.id);
+    const name = dense ? a.id.replace('AC-', '') : a.id;
+    if (b.dataset.verdict !== a.verdict || b.textContent !== name) b.replaceChildren(icon(VERDICTS[a.verdict]?.[1] ?? 'no-spec'), name);
     b.dataset.verdict = a.verdict;
     b.setAttribute('aria-label', `${a.id} ${a.title}: ${VERDICTS[a.verdict]?.[0] ?? a.verdict}`);
   });
+  if (dense && $('strip').dataset.of !== f.id) { // more than fit: start at the first one that is open
+    const open = $('strip').children[f.acs.findIndex((a) => a.verdict !== 'pass')];
+    $('strip').scrollTop = open ? open.offsetTop - $('strip').offsetTop - 4 : 0;
+  }
+  $('strip').dataset.of = f.id;
   readAc(null);
 
   const t = f.tasks;
   setText($('task-tally'), t.total ? `${t.done} of ${t.total} done` : '');
-  keyed($('task-bar'), Array.from({ length: t.total }, (_, i) => i), String, () => h('i'), (el, i) => { el.className = i < t.done ? 'on' : ''; });
+  drawBar($('task-bar'), t.done, t.total, 40);
   $('next-task').replaceChildren(...(f.state === 'done' && t.next
     ? ['Done is decided by the criteria, not by these boxes.']
     : t.next
@@ -245,43 +273,103 @@ function readAc(id) {
 function drawLoop(s) {
   const l = s.loop;
   const state = l?.state ?? 'unknown';
-  $('loop').dataset.state = state;
   document.querySelector('.hero').dataset.loop = state;
   setText($('loop-state'), l ? LOOP[l.state] : 'Loop state unknown');
   setText($('loop-why'), l ? WHY[l.why] ?? l.why : 'No signal yet. It needs an acproof that records the loop, and one prompt in Claude Code.');
   drawAge();
+  drawQuip();
+  turnWheel();
 
   const it = s.iteration;
-  const count = $('count');
-  if (it) count.replaceChildren(h('b', {}, String(it.n)), `of ${it.max}`);
-  else count.replaceChildren();
-  const max = it?.max ?? 0;
-  const ticks = $('ticks');
-  // past 60 single ticks blur: each then stands for more than one iteration
-  const shownTicks = Math.min(max, 60);
-  if (ticks.childElementCount !== shownTicks) {
-    ticks.replaceChildren(...Array.from({ length: shownTicks }, (_, i) => {
-      const c = document.createElementNS(SVG, 'circle');
-      const size = 100 / shownTicks;
-      const gap = shownTicks === 1 ? 0 : Math.min(1.2, size / 3);
-      for (const [k, v] of Object.entries({ cx: 120, cy: 120, r: 92, pathLength: 100, class: 'tick', transform: 'rotate(-90 120 120)', 'stroke-dasharray': `${size - gap} ${100 - size + gap}`, 'stroke-dashoffset': -(i * size + gap / 2) })) c.setAttribute(k, v);
-      return c;
-    }));
-  }
-  [...ticks.children].forEach((c, i) => c.classList.toggle('used', i < Math.ceil(((it?.n ?? 0) / max) * shownTicks)));
+  // past 40 the segments blur: each then stands for more than one iteration
+  const laps = Math.min(it?.max ?? 0, 40);
+  $('laps').hidden = !laps;
+  keyed($('laps'), Array.from({ length: laps }, (_, i) => i), String, () => h('i'), (el, i) => { el.className = i < Math.ceil((it.n / it.max) * laps) ? 'on' : ''; });
 }
+
+/** What the loop panel plays: the loop's state, or `done` when it stopped on a feature that is. */
+function mood() {
+  const state = snapshot?.loop?.state ?? 'unknown';
+  return state === 'stopped' && feature(snapshot.current)?.state === 'done' ? 'done' : state;
+}
+
+/** A new line every eight seconds, while there is more than one. */
+function drawQuip() {
+  const lines = QUIPS[mood()];
+  setText($('loop-quip'), lines[Math.floor(Date.now() / 8000) % lines.length]);
+}
+
+// ── the wheel ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+/** Degrees per second: a run while the agent works, a stroll while the loop waits, none once it stopped. */
+const SPEED = { working: 210, waiting: 48 };
+const wheel = { angle: 0, speed: 0, last: 0, frame: 0 };
+
+/** Gets the wheel to the speed of the loop's state; it takes a moment to start and to run out, as wheels do. */
+function turnWheel() {
+  if (still.matches) {
+    cancelAnimationFrame(wheel.frame);
+    wheel.frame = 0;
+    wheel.speed = 0;
+    return pose();
+  }
+  if (!wheel.frame && wheel.speed !== wheelTarget()) {
+    wheel.last = performance.now();
+    wheel.frame = requestAnimationFrame(turn);
+  }
+  if (!wheel.frame) pose();
+}
+
+const wheelTarget = () => (online ? SPEED[snapshot?.loop?.state] ?? 0 : 0);
+
+function turn(now) {
+  const dt = Math.min(0.05, (now - wheel.last) / 1000);
+  const target = wheelTarget();
+  wheel.last = now;
+  wheel.speed += (target - wheel.speed) * (1 - Math.exp(-dt * 1.6));
+  if (target === 0 && wheel.speed < 5) wheel.speed = 0;
+  wheel.angle = (wheel.angle + wheel.speed * dt) % 3600;
+  drawWheel();
+  // the legs go by the wheel, so that they start, slow down and stop with it
+  $('runner').style.setProperty('--swing', Math.sin((wheel.angle * Math.PI) / 36).toFixed(3));
+  pose();
+  wheel.frame = wheel.speed || target ? requestAnimationFrame(turn) : 0;
+}
+
+/** The rungs go from the front rim to the rear one, so each is moved along the rim, not turned. */
+function drawWheel() {
+  $('spokes').setAttribute('transform', `rotate(${wheel.angle.toFixed(2)} 136 112)`);
+  [...$('rungs').children].forEach((rung, i, all) => {
+    const a = ((wheel.angle + (i * 360) / all.length) * Math.PI) / 180;
+    rung.setAttribute('transform', `translate(${(112 + 100 * Math.cos(a)).toFixed(2)} ${(120 + 100 * Math.sin(a)).toFixed(2)})`);
+  });
+}
+
+function pose() {
+  const at = mood();
+  const moving = wheel.speed > 0 || (still.matches && wheelTarget() > 0);
+  const next = moving ? (wheel.speed > 90 || still.matches ? 'run' : 'stroll') : { stopped: 'sleep', done: 'cheer' }[at] ?? 'idle';
+  if ($('runner').dataset.pose !== next) $('runner').dataset.pose = next;
+}
+
+$('runner').append($('agent').content.firstElementChild.cloneNode(true));
+for (const [k, v] of Object.entries({ x: 68, y: 93, width: 104, height: 130 })) $('runner').firstElementChild.setAttribute(k, v);
+$('rungs').append(...Array.from({ length: 28 }, () => shape('path', { d: 'M0 0l24-8' })));
+drawWheel();
+still.onchange = () => { if (snapshot) draw(); };
 
 function drawAge() {
   const at = snapshot?.loop?.at;
   const it = snapshot?.iteration;
-  setText($('loop-age'), [it && `Iteration ${it.n} of ${it.max}`, at && `last signal ${age(at)}`].filter(Boolean).join(', ').replace(/^l/, 'L'));
+  setText($('loop-age'), [it && `Iteration ${it.n} of ${it.max}`, at && `last signal ${age(at).replaceAll(' ', '\u00a0')}`].filter(Boolean).join(', ').replace(/^l/, 'L'));
 }
 
 const KIND = { approve: 'Approve', signoff: 'Sign off', merge: 'Review and merge' };
 const ASK = {
   approve: () => 'Read the spec, then approve it.',
   signoff: (w) => w.reason,
-  merge: () => 'Done on its own branch:',
+  merge: () => 'Done. Review its branch, then merge it.',
 };
 
 function drawTickets(s) {
@@ -290,14 +378,16 @@ function drawTickets(s) {
     const code = h('code');
     const copy = h('button', { type: 'button' }, 'Copy');
     copy.setAttribute('aria-live', 'polite');
-    const li = h('li', { className: 'ticket', data: { kind: w.kind } }, h('span', { className: 'you' }, KIND[w.kind]), h('h3'), h('p', { className: 'what' }), h('p', { className: 'ask' }));
+    const li = h('li', { className: 'ticket', data: { kind: w.kind } }, h('span', { className: 'you' }, KIND[w.kind]),
+      h('div', { className: 'about' }, h('h3'), h('p', { className: 'what' }), h('p', { className: 'ask' })));
+    const action = h('div', { className: 'action' });
     let note = null;
     let hint = null;
     if (w.kind === 'signoff') {
       note = h('input', { type: 'text', autocomplete: 'off', placeholder: 'For example: opened it on a phone, it works' });
       hint = h('span', { className: 'hint', hidden: true }, 'Write what you checked first: acproof asks for it.');
       note.oninput = () => { hint.hidden = true; showCommand(code, commandOf(w, note.value)); };
-      li.append(h('label', {}, 'What did you check and see?', note, hint));
+      action.append(h('label', {}, 'What did you check and see?', note, hint));
     }
     copy.onclick = async () => {
       if (note && !cleanNote(note.value)) {
@@ -316,7 +406,8 @@ function drawTickets(s) {
       setTimeout(() => { copy.textContent = 'Copy'; }, 1600);
     };
     showCommand(code, commandOf(w, ''));
-    li.append(h('div', { className: 'command' }, code, copy));
+    action.append(h('div', { className: 'command' }, code, copy));
+    li.append(action);
     return li;
   }, (li, w) => {
     setText(li.querySelector('h3'), w.title);
@@ -334,16 +425,55 @@ const showCommand = (code, text) => code.replaceChildren(...text.split(' ').flat
 const cleanNote = (text) => text.replaceAll('"', "'").replace(/[`$\\!]/g, '').trim();
 const commandOf = (w, note) => (w.kind === 'merge' ? w.branch : w.kind === 'signoff' ? `${w.command} "${cleanNote(note)}"` : w.command);
 
+/**
+ * The phases with their features in an order that keeps the links from crossing: each next to what it is linked to in
+ * the column before, then the same from the other side.
+ */
+function untangled(s) {
+  const phases = s.phases.map((p) => ({ ...p, features: [...p.features] }));
+  const near = links();
+  const sweep = (order, mine, other) => {
+    for (const p of order) {
+      const row = new Map(phases.flatMap((x) => x.features.map((id, i) => [id, i])));
+      const pull = new Map(p.features.map((id) => {
+        const rows = near.filter((l) => l[mine] === id).map((l) => row.get(l[other]));
+        return [id, rows.length ? rows.reduce((a, b) => a + b) / rows.length : row.get(id)];
+      }));
+      p.features.sort((a, b) => pull.get(a) - pull.get(b));
+    }
+  };
+  sweep(phases, 'to', 'from');
+  sweep([...phases].reverse(), 'from', 'to');
+  return phases;
+}
+
+/** On a narrow screen a phase can be closed. What the reader chose, by phase; else only the phases under way are open. */
+const opened = new Map();
+
+function underWay(s) {
+  const states = (p) => p.features.map((id) => feature(id).state);
+  const some = s.phases.filter((p) => p.features.includes(s.current) || (p.done < p.features.length && states(p).some((x) => x !== 'no-spec')));
+  return new Set((some.length ? some : s.phases.filter((p) => p.done < p.features.length).slice(0, 1)).map((p) => p.n));
+}
+
 function drawPhases(s) {
-  keyed($('columns'), s.phases, (p) => String(p.n), (p) => h('div', { className: 'phase' },
-    h('div', { className: 'phase-head' }, h('h3', {}, `Phase ${p.n}`), h('p', { className: 'tally' }), h('div', { className: 'bar', ariaHidden: 'true' })),
+  const active = underWay(s);
+  keyed($('columns'), untangled(s), (p) => String(p.n), (p) => h('div', { className: 'phase' },
+    h('div', { className: 'phase-head' }, h('h3', {}, `Phase ${p.n}`), h('p', { className: 'tally' }),
+      h('button', { type: 'button', className: 'toggle', onclick: () => { opened.set(p.n, !(opened.get(p.n) ?? underWay(snapshot).has(p.n))); drawPhases(snapshot); } }), h('div', { className: 'bar', ariaHidden: 'true' })),
     h('ul', { className: 'cards' })), (el, p) => {
     setText(el.querySelector('.tally'), `${p.done} of ${plural(p.features.length, 'feature')} done`);
-    keyed(el.querySelector('.bar'), p.features.map((_, i) => i), String, () => h('i'), (x, i) => { x.className = i < p.done ? 'on' : ''; });
+    drawBar(el.querySelector('.bar'), p.done, p.features.length, 24);
+    const open = opened.get(p.n) ?? active.has(p.n);
+    el.classList.toggle('closed', !open);
+    const toggle = el.querySelector('.toggle');
+    setText(toggle, open ? 'Hide' : 'Show');
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} the features of phase ${p.n}`);
     keyed(el.querySelector('.cards'), p.features, (id) => id, (id) => {
       const b = h('button', { type: 'button', className: 'card', data: { id }, onclick: () => openDetail(id) },
         h('span', { className: 'job-id' }, id),
-        h('span', { className: 'card-title' }, h('span', { className: 'plates' })),
+        h('span', { className: 'card-title' }),
         h('span', { className: 'card-state' }), h('span', { className: 'card-deps' }));
       b.onpointerenter = b.onfocus = () => trace(id);
       b.onpointerleave = b.onblur = () => trace(null);
@@ -352,28 +482,152 @@ function drawPhases(s) {
       const f = feature(id);
       const b = li.firstElementChild;
       b.classList.toggle('current', id === s.current);
-      setPlates(b.querySelector('.plates'), f.title, register(f));
+      setText(b.querySelector('.card-title'), breakable(f.title));
+      b.title = f.title; // a long one is cut after four lines
       drawState(b.querySelector('.card-state'), f);
-      setText(b.querySelector('.card-deps'), f.dependsOn.length ? `After ${f.dependsOn.join(', ')}` : '');
+      const deps = f.dependsOn.length ? `After ${f.dependsOn.join(', ')}` : '';
+      const line = b.querySelector('.card-deps');
+      if (line.textContent !== deps) line.replaceChildren(...deps.split(' ').flatMap((w, i) => (i ? [' ', h('span', {}, w)] : [h('span', {}, w)])));
     });
   });
+  widenGutters();
   drawLinks();
+  showCurrent(s.current);
 }
 
-/** A line from each feature to those built on it. */
+/** Gives the space between the columns room for its lanes, so that lines stay apart. */
+function widenGutters() {
+  const phase = new Map(snapshot.features.map((f) => [f.id, snapshot.phases.findIndex((p) => p.n === f.phase)]));
+  const lanes = snapshot.phases.map((_, i) => new Set(links().filter((l) => phase.get(l.from) <= i && phase.get(l.to) > i).map((l) => l.from)).size);
+  $('columns').style.setProperty('--lanes', Math.max(0, ...lanes));
+}
+
+/** Marks the sides on which there are more phases than fit. */
+function markEdges() {
+  const el = document.querySelector('.scroll');
+  el.classList.toggle('more-left', el.scrollLeft > 8);
+  el.classList.toggle('more-right', el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
+}
+document.querySelector('.scroll').onscroll = markEdges;
+
+/** Scrolls the phases sideways to the current feature when it changes, never on any other update. */
+let scrolledTo = null;
+function showCurrent(id) {
+  if (id === scrolledTo) return;
+  scrolledTo = id;
+  const card = document.querySelector('.card.current');
+  if (!card) return;
+  const scroll = document.querySelector('.scroll');
+  const [c, view] = [card.getBoundingClientRect(), scroll.getBoundingClientRect()];
+  if (c.left < view.left || c.right > view.right) scroll.scrollLeft += c.left + c.width / 2 - view.left - view.width / 2;
+}
+
+/**
+ * The direct links between features. A dependency that another one already implies is left out: the way to it goes
+ * through that other one.
+ */
+function links() {
+  return snapshot.features.flatMap((f) => {
+    const implied = new Set(f.dependsOn.flatMap((d) => [...reach(d, (x) => x.dependsOn)]));
+    return f.dependsOn.filter((d) => !implied.has(d) && feature(d)).map((d) => ({ from: d, to: f.id }));
+  });
+}
+
+/**
+ * Draws the links as right-angled lines with round corners. Between two columns every source has a lane of its own; a
+ * link that skips a column passes it in the space between two cards.
+ */
 function drawLinks() {
   const box = $('phases').getBoundingClientRect();
-  const cards = new Map([...document.querySelectorAll('.card')].map((c) => [c.dataset.id, c.getBoundingClientRect()]));
-  const links = snapshot.features.flatMap((f) => f.dependsOn.filter((d) => cards.has(d)).map((d) => [d, f.id]));
-  $('links').replaceChildren(...links.map(([from, to]) => {
-    const [a, b] = [cards.get(from), cards.get(to)];
-    const [x1, y1, x2, y2] = [a.right - box.left, a.top + a.height / 2 - box.top, b.left - box.left, b.top + b.height / 2 - box.top];
-    const bend = Math.max(18, (x2 - x1) / 2);
-    const path = document.createElementNS(SVG, 'path');
-    path.setAttribute('d', `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`);
-    Object.assign(path.dataset, { from, to });
-    return path;
+  const columns = [...$('columns').children].map((c) => {
+    const r = c.getBoundingClientRect();
+    return { left: r.left - box.left, right: r.right - box.left, cards: [...c.querySelectorAll('.card')].map((card) => {
+      const b = card.getBoundingClientRect();
+      return { id: card.dataset.id, top: b.top - box.top, bottom: b.bottom - box.top, mid: b.top + Math.min(b.height / 2, 72) - box.top };
+    }) };
+  });
+  const place = new Map(columns.flatMap((c, column) => c.cards.map((card) => [card.id, { ...card, column }])));
+  const all = links().filter((l) => place.get(l.from)?.column < place.get(l.to)?.column);
+
+  // the height at which a link passes each column between its two
+  const passing = new Map();
+  for (const l of all) {
+    const [a, b] = [place.get(l.from), place.get(l.to)];
+    l.stops = [a.mid];
+    for (let c = a.column + 1; c < b.column; c++) {
+      const { cards } = columns[c];
+      const gaps = [...cards.slice(1).map((card, i) => (cards[i].bottom + card.top) / 2), cards.at(-1).bottom + 12];
+      const gap = gaps.reduce((best, y) => (Math.abs(y - b.mid) < Math.abs(best - b.mid) ? y : best));
+      const key = `${c}/${gap}`;
+      if (!passing.has(key)) passing.set(key, [...new Set(all.map((x) => x.from))].filter((id) => all.some((x) => x.from === id && place.get(id).column < c && place.get(x.to).column > c)));
+      const sharing = passing.get(key);
+      l.stops.push(gap + (sharing.indexOf(l.from) - (sharing.length - 1) / 2) * Math.min(6, 16 / sharing.length));
+    }
+    l.stops.push(b.mid);
+  }
+
+  // lines that go up take the lanes from the top one on, lines that go down from the bottom one; and a line that leaves
+  // at the height at which another arrives turns off before that one's lane: so none runs along another
+  const laneOf = (column, id) => {
+    const sources = new Map();
+    for (const l of all) {
+      const i = column - place.get(l.from).column;
+      if (i < 0 || i >= l.stops.length - 1) continue;
+      const s = sources.get(l.from) ?? { id: l.from, y: l.stops[i], rise: 0, ends: [] };
+      s.rise += l.stops[i] - l.stops[i + 1];
+      s.ends.push(l.stops[i + 1]);
+      sources.set(l.from, s);
+    }
+    const up = [...sources.values()].filter((s) => s.rise > 0).sort((a, b) => a.y - b.y);
+    const down = [...sources.values()].filter((s) => s.rise <= 0).sort((a, b) => b.y - a.y);
+    const waiting = [...up, ...down];
+    const lanes = [];
+    while (waiting.length) {
+      const free = waiting.findIndex((s) => !waiting.some((o) => o !== s && s.ends.some((y) => Math.abs(y - o.y) < 4)));
+      lanes.push(...waiting.splice(Math.max(free, 0), 1)); // none is free in a ring: then the first
+    }
+    const [from, to] = [columns[column].right, columns[column + 1].left];
+    return from + ((to - from) * (lanes.findIndex((s) => s.id === id) + 1)) / (lanes.length + 1);
+  };
+
+  const dots = new Map();
+  const lines = all.map((l) => {
+    const [a, b] = [place.get(l.from), place.get(l.to)];
+    const points = [[columns[a.column].right, a.mid]];
+    for (let c = a.column; c < b.column; c++) {
+      const x = laneOf(c, l.from);
+      points.push([x, l.stops[c - a.column]], [x, l.stops[c - a.column + 1]]);
+    }
+    points.push([columns[b.column].left, b.mid]);
+    const line = shape('path', { d: rounded(points) });
+    Object.assign(line.dataset, { from: l.from, to: l.to });
+    line.classList.toggle('own', l.from === snapshot.current || l.to === snapshot.current);
+    dots.set(`out/${l.from}`, { at: points[0], from: l.from, to: null });
+    dots.set(`in/${l.to}`, { at: points.at(-1), from: l.to, to: l.to });
+    return line;
+  });
+  lines.sort((a, b) => a.classList.contains('own') - b.classList.contains('own')); // the current feature's lie on top
+  $('links').replaceChildren(...lines, ...[...dots.values()].map(({ at: [cx, cy], from, to }) => {
+    const dot = shape('circle', { cx, cy, r: 4, class: to ? 'in' : 'out' });
+    Object.assign(dot.dataset, { from, to: to ?? from });
+    return dot;
   }));
+}
+
+/** A path through the points, all steps level or upright, with its corners rounded. */
+function rounded(points) {
+  const way = points.filter((p, i) => !i || Math.abs(p[0] - points[i - 1][0]) + Math.abs(p[1] - points[i - 1][1]) > 0.5);
+  let d = `M${way[0]}`;
+  for (let i = 1; i < way.length - 1; i++) {
+    const [p, corner, n] = [way[i - 1], way[i], way[i + 1]];
+    const near = (q) => {
+      const length = Math.hypot(q[0] - corner[0], q[1] - corner[1]);
+      const r = Math.min(10, length / 2) / length;
+      return [corner[0] + (q[0] - corner[0]) * r, corner[1] + (q[1] - corner[1]) * r];
+    };
+    d += `L${near(p)}Q${corner} ${near(n)}`;
+  }
+  return `${d}L${way.at(-1)}`;
 }
 
 /** Lights up what a feature is built on and what is built on it, and dims the rest; nothing when it stands alone. */
@@ -405,7 +659,6 @@ function drawTitle(s) {
 function openDetail(id, ac = null) {
   shown = id;
   shownAc = ac;
-  $('detail-text').dataset.text = '';
   drawDetail();
   if (!$('detail').open) $('detail').showModal();
   $('detail').scrollTop = 0;
@@ -416,7 +669,7 @@ function drawDetail() {
   const f = feature(shown);
   if (!f) return $('detail').close();
   setText($('detail-id'), f.ref ? `${f.id} on ${f.ref}` : f.id);
-  setPlates($('detail-text'), f.title, register(f));
+  setText($('detail-text'), breakable(f.title));
   drawState($('detail-state'), f);
   $('detail-acs').replaceChildren(...(f.acs.length ? f.acs.map((a) => {
     const [label, name] = VERDICTS[a.verdict] ?? [a.verdict, 'no-spec'];
@@ -449,7 +702,8 @@ $('detail').onclose = () => { shown = null; };
 const events = new EventSource('/api/events');
 events.onopen = () => {
   online = true;
-  drawNotice();
+  if (snapshot) draw();
+  else drawNotice();
 };
 events.onmessage = (e) => {
   online = true;
@@ -459,8 +713,16 @@ events.onmessage = (e) => {
 };
 events.onerror = () => {
   online = false;
-  drawNotice();
+  if (snapshot) draw();
+  else drawNotice();
 };
-setInterval(drawAge, 1000);
-new ResizeObserver(() => { if (snapshot) drawLinks(); }).observe($('columns'));
+setInterval(() => {
+  drawAge();
+  if (snapshot) drawQuip();
+}, 1000);
+new ResizeObserver(() => {
+  if (!snapshot) return;
+  drawLinks();
+  markEdges();
+}).observe($('columns'));
 drawNotice();

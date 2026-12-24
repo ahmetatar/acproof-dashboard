@@ -11,16 +11,28 @@ It opens `http://127.0.0.1:4717/`, or the next free port. `--port <n>` picks ano
 browser alone. Needs Node 20 or later, git, and acproof: the Claude Code plugin, `acproof` on the PATH, or
 `ACPROOF_BIN` with the path of its `bin/acproof.js`.
 
+Esc, an API error and the end of a session run no Stop hook, so acproof cannot record them. The dashboard's Claude Code
+plugin adds hooks that do, in the marketplace of acproof:
+
+```
+/plugin install acproof-dashboard@acproof
+```
+
+They only mark `.git/acproof-loop` as stopped. An interrupt needs Claude Code 2.1.335 or later.
+
 ## What it shows
 
 - **The current feature**, from the checked-out branch: its step (Spec, Approval, Build, Verify, Evaluate, Done), its
-  acceptance criteria and its tasks. The colours of a title are printed out of register, like a printer's first proof,
-  and line up as the feature gets closer to done. The state is always written next to it.
-- **The loop**: working, waiting or stopped, and why; the iteration of the run; the age of the last signal. A session
-  that was killed cannot say so, and stays "working" with an old signal.
+  acceptance criteria and its tasks. Its state is written next to it.
+- **Whose step it is**: over every step, the agent or you. The step under way blinks, yellow when it is your turn.
+- **The loop**: the agent runs in its wheel while it works, walks while the loop waits, and the wheel runs out when it
+  stops. Next to it the state and why; the iteration of the run; the age of the last signal. Without the plugin
+  above, a turn you interrupt stays "working" with an old signal; a Claude Code that was killed always does.
 - **Waiting on you**: specs to approve, criteria to sign off, features to review and merge. It gives you the slash
   command to paste into Claude Code.
-- **Phases**: every feature with its state, and lines to what it is built on. Click one for its criteria, the
+- **Phases**: every feature with its state, and lines to what it is built on (a dependency that another one
+  implies has no line of its own; the card names them all). On a narrow
+  screen, phases that are done or not started are closed. Click a feature for its criteria, the
   evaluator's reasons and the last progress note.
 
 The loop's state needs an acproof that records it (`.git/acproof-loop`). Without that record the page says "unknown".
