@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>acproof</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<svg class="defs" aria-hidden="true">
+  <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0l8 4-8 4z" fill="context-stroke"/></marker>
+  <symbol id="i-no-spec" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" stroke-dasharray="2.2 2.5"/></symbol>
+  <symbol id="i-draft" viewBox="0 0 16 16"><path d="M3 13l.7-3L10.5 3.2l2.3 2.3L6 12.3z"/></symbol>
+  <symbol id="i-approved" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path class="solid" d="M8 2a6 6 0 0 1 0 12z"/></symbol>
+  <symbol id="i-stale" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4M12.3 1.3V4.3H9.3"/></symbol>
+  <symbol id="i-failing" viewBox="0 0 16 16"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></symbol>
+  <symbol id="i-lock-broken" viewBox="0 0 16 16"><path d="M8 2l6.3 11.5H1.7zM8 6.5v3.2M8 11.4v.4"/></symbol>
+  <symbol id="i-unevaluated" viewBox="0 0 16 16"><path d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z"/><circle class="solid" cx="8" cy="8" r="1.8"/></symbol>
+  <symbol id="i-needs-human" viewBox="0 0 16 16"><circle cx="8" cy="5" r="2.7"/><path d="M2.8 14c.4-3 2.4-4.5 5.2-4.5s4.8 1.5 5.2 4.5"/></symbol>
+  <symbol id="i-done" viewBox="0 0 16 16"><path d="M2.5 8.5l3.7 3.7 7.3-8"/></symbol>
+  <symbol id="i-merged" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.8"/><circle cx="4.5" cy="12.5" r="1.8"/><circle cx="12" cy="9" r="1.8"/><path d="M4.5 5.3v5.4M4.5 5.3c.4 2.6 2.7 3.7 5.7 3.7"/></symbol>
+</svg>
+
+<div class="sheet">
+  <i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>
+
+  <header class="slug">
+    <p class="project" id="project"></p>
+    <p class="branch" id="branch"></p>
+    <p class="phase-run" id="phase-run"></p>
+  </header>
+
+  <p class="notice" id="notice" role="status" hidden></p>
+
+  <main id="main" hidden>
+    <section class="hero" aria-labelledby="headline">
+      <div class="job">
+        <p class="job-id" id="job-id"></p>
+        <h1 id="headline"><span class="plates" id="headline-text"></span></h1>
+        <p class="job-state" id="job-state"></p>
+        <p class="legend" id="legend">The colours of a title line up as its feature gets closer to done.</p>
+      </div>
+
+      <div class="loop" id="loop">
+        <svg class="target" id="target" viewBox="0 0 240 240" aria-hidden="true">
+          <path class="cross" d="M120 2v236M2 120h236"/>
+          <circle class="disc" cx="120" cy="120" r="78"/>
+          <g class="rings" id="rings">
+            <circle class="ring one" cx="120" cy="120" r="62"/>
+            <circle class="ring two" cx="120" cy="120" r="62"/>
+            <circle class="ring three" cx="120" cy="120" r="62"/>
+          </g>
+          <g id="ticks"></g>
+          <circle class="sweep" cx="120" cy="120" r="84" pathLength="100"/>
+        </svg>
+        <p class="count" id="count"></p>
+        <div class="loop-text">
+          <p class="loop-state" id="loop-state"></p>
+          <p class="loop-why" id="loop-why"></p>
+          <p class="loop-age" id="loop-age"></p>
+        </div>
+      </div>
+
+      <ol class="steps" id="steps" aria-label="Steps of this feature"></ol>
+
+      <div class="measures" id="measures">
+        <div>
+          <h2><span>Acceptance criteria</span> <span class="tally" id="ac-tally"></span></h2>
+          <div class="strip" id="strip"></div>
+          <p class="readout" id="readout"></p>
+        </div>
+        <div>
+          <h2><span>Tasks</span> <span class="tally" id="task-tally"></span></h2>
+          <div class="bar" id="task-bar" aria-hidden="true"></div>
+          <p class="readout" id="next-task"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="waiting" aria-labelledby="waiting-title">
+      <h2 id="waiting-title">Waiting on you</h2>
+      <p class="quiet" id="waiting-none">Nothing right now.</p>
+      <ul class="tickets" id="tickets"></ul>
+    </section>
+
+    <section class="plan" aria-labelledby="plan-title">
+      <h2 id="plan-title">Phases</h2>
+      <div class="scroll">
+        <div class="phases" id="phases">
+          <svg class="links" id="links" aria-hidden="true"></svg>
+          <div class="columns" id="columns"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+</div>
+
+<dialog id="detail" aria-labelledby="detail-title">
+  <div class="detail-body">
+    <button class="close" id="detail-close" type="button">Close</button>
+    <p class="job-id" id="detail-id"></p>
+    <h2 id="detail-title"><span class="plates" id="detail-text"></span></h2>
+    <p class="job-state" id="detail-state"></p>
+    <h3>Acceptance criteria</h3>
+    <ul class="acs" id="detail-acs"></ul>
+    <h3>Last progress note</h3>
+    <div class="note" id="detail-note"></div>
+  </div>
+</dialog>
+</body>
+</html>

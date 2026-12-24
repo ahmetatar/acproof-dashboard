@@ -1,0 +1,38 @@
+{
+  "name": "@acproof/dashboard",
+  "version": "0.0.0",
+  "description": "A local, read-only page for a project that uses acproof: whether the loop runs, which feature and step it is on, and what waits on you.",
+  "keywords": [
+    "acproof",
+    "claude-code",
+    "dashboard"
+  ],
+  "homepage": "https://github.com/ahmetatar/acproof-dashboard#readme",
+  "bugs": "https://github.com/ahmetatar/acproof-dashboard/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ahmetatar/acproof-dashboard.git"
+  },
+  "license": "MIT",
+  "author": "Ahmet Atar",
+  "type": "module",
+  "bin": {
+    "acproof-dashboard": "bin/acproof-dashboard.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "public",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
