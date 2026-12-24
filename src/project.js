@@ -2,11 +2,14 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'n
 import { isAbsolute, join } from 'node:path';
 import { run } from './acproof.js';
 
-/** What the dashboard reads from a project: its settings, acproof's records in the git folder, the feature files. */
+/**
+ * What the dashboard reads from a project: its settings, acproof's records in the git folder, the feature files. Its own
+ * record there, acproof-dashboard, says where it runs in the background.
+ */
 
 const CONFIG_FILE = '.acproof/config.json';
 const DEFAULTS = { base: 'main', featuresDir: 'docs/features', featureBranch: 'feature/', maxIterations: 10 };
-const RECORDS = ['acproof-loop', 'acproof-stop', 'acproof-phase-run', 'acproof-run', 'acproof-test-swap'];
+const RECORDS = ['acproof-loop', 'acproof-stop', 'acproof-phase-run', 'acproof-run', 'acproof-test-swap', 'acproof-dashboard'];
 const FEATURE_FILES = { spec: 'spec.md', tasks: 'tasks.md', progress: 'progress.md', report: 'report.json' };
 
 async function git(root, args, input) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +79,69 @@ describe('the hooks that see the loop end', () => {
     assert.equal(loop().state, 'working');
     fire('Interrupt');
     assert.equal(loop().state, 'stopped');
+  });
+});
+
+describe('/acproof-dashboard:open', () => {
+  let repo;
+  const env = { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, ACPROOF_BIN: ACPROOF, PATH: '' };
+  /** Runs the hook with no browser to open: PATH holds only git. */
+  const open = (cwd, session = 's1') => {
+    const [{ matcher, hooks }] = read('hooks/hooks.json').hooks.UserPromptExpansion;
+    assert.equal(matcher, 'acproof-dashboard:open');
+    assert.match(hooks[0].command, /hooks\/open\.js"$/);
+    const r = spawnSync(process.execPath, [join(ROOT, 'hooks/open.js')], { cwd, env, encoding: 'utf8', input: JSON.stringify({ cwd, session_id: session }) });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const record = () => JSON.parse(repo.read('.git/acproof-dashboard'));
+
+  before(() => {
+    repo = exampleRepo();
+    const bin = join(repo.dir, '.git/only-git');
+    mkdirSync(bin);
+    symlinkSync(spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim(), join(bin, 'git'));
+    env.PATH = bin;
+  });
+  after(() => repo.cleanup());
+
+  it('starts it in the background, then finds the same one, and it cleans up when it ends', async () => {
+    const first = open(repo.dir);
+    assert.equal(first.decision, 'block', 'the agent gets no turn');
+    const { pid, url } = record();
+    try {
+      assert.ok(first.reason.includes(url), first.reason);
+      assert.equal((await fetch(url)).status, 200);
+      assert.equal(open(repo.dir).reason, first.reason);
+      assert.equal(record().pid, pid);
+    } finally {
+      process.kill(pid, 'SIGTERM');
+    }
+    for (let i = 0; i < 500 && existsSync(join(repo.dir, '.git/acproof-dashboard')); i += 1) await new Promise((r) => { setTimeout(r, 10); });
+    assert.equal(existsSync(join(repo.dir, '.git/acproof-dashboard')), false);
+  });
+
+  it('takes back the prompt that acproof recorded for the command, and no other turn', () => {
+    const loop = () => JSON.parse(repo.read('.git/acproof-loop'));
+    const prompt = { session: 's1', state: 'working', why: 'prompt', feature: null, at: Date.now() };
+    const { reason } = open(repo.dir);
+    try {
+      repo.record('acproof-loop', { ...prompt, at: Date.now() });
+      open(repo.dir);
+      assert.deepEqual([loop().state, loop().why], ['stopped', 'no-turn']);
+      for (const other of [{ ...prompt, session: 's2', at: Date.now() }, { ...prompt, at: 1000 }, { ...prompt, state: 'waiting', why: 'background', at: Date.now() }]) {
+        repo.record('acproof-loop', other);
+        open(repo.dir);
+        assert.deepEqual(loop(), other);
+      }
+    } finally {
+      assert.match(reason, /127/);
+      process.kill(record().pid, 'SIGTERM');
+    }
+  });
+
+  it('says why it did not start', () => {
+    assert.match(open(tmpdir()).reason, /not inside a git repository/);
   });
 });
 

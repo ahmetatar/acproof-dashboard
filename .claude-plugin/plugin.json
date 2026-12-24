@@ -1,5 +1,5 @@
 {
   "name": "acproof-dashboard",
   "version": "0.1.0",
-  "description": "Hooks for acproof's dashboard: they record that the loop stopped when you interrupt the agent, an API error ends its turn or the session ends. Needs the acproof plugin. The page itself is npx @acproof/dashboard."
+  "description": "acproof's dashboard: /acproof-dashboard:open shows the project in the browser. Its hooks record that the loop stopped when you interrupt the agent, an API error ends its turn or the session ends. Needs the acproof plugin."
 }

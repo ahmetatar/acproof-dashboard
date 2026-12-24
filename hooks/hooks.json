@@ -1,6 +1,9 @@
 {
-  "description": "Record in .git/acproof-loop that the loop stopped when no Stop hook runs: an interrupt (Claude Code 2.1.335 or later), an API error, the end of the session. They only change the record this session wrote, and never hold the agent up.",
+  "description": "/acproof-dashboard:open starts the dashboard without a turn of the agent. The others record in .git/acproof-loop that the loop stopped when no Stop hook runs: an interrupt (Claude Code 2.1.335 or later), an API error, the end of the session, and only in the record this session wrote. None holds the agent up.",
   "hooks": {
+    "UserPromptExpansion": [
+      { "matcher": "acproof-dashboard:open", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/open.js\"" }] }
+    ],
     "Interrupt": [
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/loop-end.js\"" }] }
     ],

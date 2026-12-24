@@ -3,22 +3,28 @@
 A local, read-only page for a project that uses [acproof](https://github.com/ahmetatar/acproof): whether the loop runs,
 which feature and step it is on, how far the phases are, and what waits on you.
 
+In Claude Code, with the plugin from acproof's marketplace:
+
+```
+/plugin install acproof-dashboard@acproof
+/acproof-dashboard:open
+```
+
+The command starts the dashboard in the background, without a turn of the agent, and opens the browser. Typed again it
+opens the same one. It ends by itself when its page was closed for 10 minutes.
+
+Or from a terminal, without the plugin:
+
 ```sh
 npx @acproof/dashboard        # in the project
 ```
 
 It opens `http://127.0.0.1:4717/`, or the next free port. `--port <n>` picks another one, `--no-open` leaves the
-browser alone. Needs Node 20 or later, git, and acproof: the Claude Code plugin, `acproof` on the PATH, or
-`ACPROOF_BIN` with the path of its `bin/acproof.js`.
+browser alone, `--detach` runs it in the background as the command does. Needs Node 20 or later, git, and acproof: the
+Claude Code plugin, `acproof` on the PATH, or `ACPROOF_BIN` with the path of its `bin/acproof.js`.
 
-Esc, an API error and the end of a session run no Stop hook, so acproof cannot record them. The dashboard's Claude Code
-plugin adds hooks that do, in the marketplace of acproof:
-
-```
-/plugin install acproof-dashboard@acproof
-```
-
-They only mark `.git/acproof-loop` as stopped. An interrupt needs Claude Code 2.1.335 or later.
+Esc, an API error and the end of a session run no Stop hook, so acproof cannot record them. The plugin has hooks that
+do: they mark `.git/acproof-loop` as stopped. An interrupt needs Claude Code 2.1.335 or later.
 
 ## What it shows
 

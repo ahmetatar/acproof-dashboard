@@ -203,6 +203,27 @@ describe('finding acproof', () => {
   });
 });
 
+describe('a server without a page', () => {
+  it('says so once none was open for the time given, not while one is', async () => {
+    const repo = exampleRepo();
+    let idle = 0;
+    const server = await startServer(new Watcher(await openProject(repo.dir), ACPROOF), 0, { idle: 300, onIdle: () => { idle += 1; } });
+    const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+    try {
+      const page = listen(server.port);
+      await page.next(() => true);
+      await wait(700);
+      assert.equal(idle, 0);
+      page.close();
+      await wait(700);
+      assert.equal(idle, 1);
+    } finally {
+      await server.close();
+      repo.cleanup();
+    }
+  });
+});
+
 describe('the command', () => {
   it('refuses wrong arguments and a folder without acproof', () => {
     const run = (args, cwd = tmpdir()) => spawnSync(process.execPath, [BIN, ...args], { cwd, encoding: 'utf8' });

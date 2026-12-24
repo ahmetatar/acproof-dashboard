@@ -35,6 +35,7 @@ const WHY = {
   'no-change': 'Nothing changed since the last turn',
   ended: 'The agent ended its turn',
   interrupted: 'You interrupted it',
+  'no-turn': 'No turn is under way',
   'api-error': 'An API error ended its turn',
   'session-end': 'The session ended',
 };
@@ -171,8 +172,8 @@ function drawNotice() {
   let bad = true;
   if (!online) {
     text = s
-      ? `No connection to the dashboard. This is how things were at ${clock(seenAt)}. If it does not come back, run acproof-dashboard again.`
-      : 'No connection to the dashboard. Run acproof-dashboard again.';
+      ? `No connection to the dashboard. This is how things were at ${clock(seenAt)}. If it does not come back, start the dashboard again.`
+      : 'No connection to the dashboard. Start it again.';
   } else if (s?.error) {
     text = `${s.loaded ? 'The features below are from before this problem' : 'The features cannot be read'} (${clock(s.error.at)}):\n${s.error.message}`;
   } else if (s?.busy) {

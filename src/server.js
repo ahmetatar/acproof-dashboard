@@ -28,12 +28,18 @@ const PORTS_TRIED = 20;
  * Starts the server on `port`, or on the next free one. 0: any free port.
  * @param {import('./watcher.js').Watcher} watcher
  * @param {number} port
+ * @param {{ idle?: number, onIdle?: () => void }} [options] onIdle is called once no page was open for `idle` milliseconds
  * @returns {Promise<{ url: string, port: number, close: () => Promise<void> }>}
  */
-export async function startServer(watcher, port) {
+export async function startServer(watcher, port, { idle, onIdle } = {}) {
   const streams = new Set();
+  let timer = null;
+  const rest = () => {
+    clearTimeout(timer);
+    if (onIdle && streams.size === 0) timer = setTimeout(onIdle, idle);
+  };
   const server = createServer((req, res) => {
-    answer(req, res, watcher, streams).catch(() => res.destroy());
+    answer(req, res, watcher, streams, rest).catch(() => res.destroy());
   });
   const last = port === 0 ? 0 : Math.min(port + PORTS_TRIED, 65_535);
   for (let p = port; ; p += 1) {
@@ -45,11 +51,14 @@ export async function startServer(watcher, port) {
       if (p >= last) throw new Error(`the ports ${port} to ${last} are all taken: pass another one with --port.`);
     }
   }
+  rest();
   const actual = server.address().port;
   return {
     port: actual,
     url: `http://127.0.0.1:${actual}/`,
     async close() {
+      onIdle = undefined;
+      clearTimeout(timer);
       for (const res of streams) res.end();
       server.closeAllConnections();
       await new Promise((done) => { server.close(done); });
@@ -68,7 +77,7 @@ function listen(server, port) {
   });
 }
 
-async function answer(req, res, watcher, streams) {
+async function answer(req, res, watcher, streams, rest) {
   const send = (status, body, headers = {}) => {
     res.writeHead(status, { ...HEADERS, 'Content-Type': 'text/plain; charset=utf-8', ...headers });
     res.end(body);
@@ -80,14 +89,14 @@ async function answer(req, res, watcher, streams) {
 
   const path = req.url.split('?')[0];
   if (path === '/api/snapshot') return send(200, await watcher.refresh(), { 'Content-Type': 'application/json; charset=utf-8' });
-  if (path === '/api/events') return stream(res, watcher, streams);
+  if (path === '/api/events') return stream(res, watcher, streams, rest);
   if (!Object.hasOwn(FILES, path)) return send(404, 'Not found\n');
   const [file, type] = FILES[path];
   return send(200, readFileSync(new URL(file, PUBLIC)), { 'Content-Type': type });
 }
 
 /** Server-sent events: the last snapshot at once, then each new one. */
-function stream(res, watcher, streams) {
+function stream(res, watcher, streams, rest) {
   res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream; charset=utf-8' });
   const push = (json) => res.write(`data: ${json}\n\n`);
   res.write('retry: 2000\n\n');
@@ -95,9 +104,11 @@ function stream(res, watcher, streams) {
   const unsubscribe = watcher.subscribe(push);
   const beat = setInterval(() => res.write(': still here\n\n'), KEEP_ALIVE);
   streams.add(res);
+  rest();
   res.on('close', () => {
     clearInterval(beat);
     unsubscribe();
     streams.delete(res);
+    rest();
   });
 }
