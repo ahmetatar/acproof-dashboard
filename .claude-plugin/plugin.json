@@ -1,5 +1,5 @@
 {
   "name": "acproof-dashboard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "acproof's dashboard: /acproof-dashboard:open shows the project in the browser. Its hooks record that the loop stopped when you interrupt the agent, an API error ends its turn or the session ends. Needs the acproof plugin."
 }
