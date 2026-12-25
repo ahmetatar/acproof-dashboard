@@ -36,12 +36,20 @@ do: they mark `.git/acproof-loop` as stopped. An interrupt needs Claude Code 2.1
   above, a turn you interrupt stays "working" with an old signal; a Claude Code that was killed always does.
 - **Waiting on you**: specs to approve, criteria to sign off, features to review and merge. It gives you the slash
   command to paste into Claude Code.
+- **Pull requests**: under it, every open pull request on GitHub with its checks. One of a done feature is in the
+  feature's row above when it needs you: to review and merge, or because CI failed, it conflicts, it is a draft or
+  commits are not pushed. While CI runs, or the agent fixes it (the `pr` extension), it is not your turn. A feature merged
+  on GitHub asks you to pull.
 - **Phases**: every feature with its state, and lines to what it is built on (a dependency that another one
   implies has no line of its own; the card names them all). On a narrow
   screen, phases that are done or not started are closed. Click a feature for its criteria, the
   evaluator's reasons and the last progress note.
 
 The loop's state needs an acproof that records it (`.git/acproof-loop`). Without that record the page says "unknown".
+
+Pull requests need the GitHub CLI (`gh`), logged in. It is asked once a minute, every 20 seconds while a check runs, and
+only while a page is open. Without it, or without a network, the page says so and shows the rest. Nothing else uses the
+network.
 
 ## What it does not do
 

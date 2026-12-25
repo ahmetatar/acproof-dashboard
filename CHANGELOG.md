@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- "Waiting on you" shows the pull request of a done feature with its checks, and says what it needs: a review, a look at
+  a failed CI, a conflict resolved, a push. It is not your turn while CI runs or the agent fixes it. The other open pull
+  requests are listed below. This reads GitHub through the GitHub CLI (`gh`), only while a page is open.
+- A done feature whose pull request was merged on GitHub asks you to pull instead of to merge.
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

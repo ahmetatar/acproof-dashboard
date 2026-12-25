@@ -105,6 +105,54 @@ describe('the snapshot', () => {
     ]);
   });
 
+  describe('with pull requests', () => {
+    const pull = (extra = {}) => ({ number: 7, title: 'B', url: 'https://gh/7', branch: 'feature/b', base: 'main', sha: 'abc', fork: false, draft: false, conflict: false, unpushed: 0, checks: [{ name: 'test', state: 'pass', url: null }], ...extra });
+    const check = (state) => ({ checks: [{ name: 'lint', state: 'pass', url: null }, { name: 'test', state, url: null }] });
+    const on = (extra, records = {}, rest = {}) => snap({ rows: [row('b', 'done')], records, github: { state: 'ok', at: 1, pulls: [pull(extra)], merged: [] }, ...rest });
+
+    it('waits on the human only when the pull request needs something from them', () => {
+      const needs = (...args) => {
+        const s = on(...args);
+        assert.equal(s.waiting.length, s.pulls[0].needs ? 1 : 0);
+        return s.pulls[0].needs;
+      };
+      assert.equal(needs({}), 'review');
+      assert.equal(needs({ checks: [] }), 'review');
+      assert.equal(needs(check('running')), null);
+      assert.equal(needs(check('fail')), 'ci');
+      assert.equal(needs(check('stopped')), 'ci');
+      assert.equal(needs({ draft: true }), 'draft');
+      assert.equal(needs({ conflict: true, ...check('running') }), 'conflict');
+      assert.equal(needs({ unpushed: 2 }), 'push');
+    });
+
+    it('leaves a red pull request to the agent while the pr extension may fix it', () => {
+      const of = (record, config) => on(check('fail'), { pr: { 'feature/b': { sha: 'abc', result: 'red', reds: 1, ...record } } }, config).pulls[0];
+      assert.deepEqual([of({}).agent, of({}).needs], ['fixing', null]);
+      assert.equal(of({ reds: 4 }).needs, 'ci', 'more than the 3 allowed');
+      assert.equal(of({ gaveUp: true }).needs, 'ci');
+      assert.equal(of({ sha: 'old' }).needs, 'ci', 'about another commit');
+      const one = { config: { base: 'main', featureBranch: 'feature/', maxIterations: 10, extensions: { pr: { fixes: 1 } } } };
+      assert.equal(of({ reds: 2 }, one).needs, 'ci');
+      assert.equal(on(check('running'), { prWait: { pid: 1, sha: 'abc' } }).pulls[0].agent, 'waiting');
+    });
+
+    it('takes no pull request of a fork, or into another branch, for the feature', () => {
+      for (const extra of [{ fork: true }, { base: 'next' }]) {
+        const s = on(extra);
+        assert.equal(s.pulls[0].feature, null);
+        assert.equal(s.waiting[0].pull, null);
+      }
+    });
+
+    it('asks to pull what was merged on GitHub', () => {
+      const github = { state: 'ok', at: 1, pulls: [], merged: [{ number: 7, branch: 'feature/b' }] };
+      const command = (branch) => snap({ rows: [row('b', 'done')], github, branch }).waiting.map((w) => [w.kind, w.command]);
+      assert.deepEqual(command('main'), [['pull', 'git pull --ff-only']]);
+      assert.deepEqual(command('feature/b'), [['pull', 'git fetch origin main:main']]);
+    });
+  });
+
   it('says when nothing was read yet', () => {
     assert.equal(snap({ rows: null }).loaded, false);
     assert.equal(snap().loaded, true);

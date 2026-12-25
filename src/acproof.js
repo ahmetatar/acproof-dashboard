@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
 /**
- * The acproof CLI: where it is, and how it is run. The dashboard only ever runs `acproof plan --json`, which changes
+ * The acproof CLI: where it is, and how it is run. The dashboard only ever runs its `acproof plan --json`, which changes
  * nothing in the project.
  */
 
@@ -71,17 +71,17 @@ function real(p) {
  * Runs a command and collects its output. Never rejects.
  * @param {string} command
  * @param {string[]} args
- * @param {{ cwd: string, input?: string, detached?: boolean }} options
- * @returns {Promise<{ code: number | null, out: Buffer, err: string }>}
+ * @param {{ cwd: string, input?: string, detached?: boolean, signal?: AbortSignal, timeout?: number }} options
+ * @returns {Promise<{ code: number | null, out: Buffer, err: string, missing?: boolean }>} missing: there is no such command
  */
-export function run(command, args, { cwd, input, detached = false }) {
+export function run(command, args, { cwd, input, detached = false, signal, timeout }) {
   return new Promise((done) => {
-    const child = spawn(command, args, { cwd, env: childEnv(), detached, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { cwd, env: childEnv(), detached, signal, timeout, stdio: ['pipe', 'pipe', 'pipe'] });
     const out = [];
     const err = [];
     child.stdout.on('data', (d) => out.push(d));
     child.stderr.on('data', (d) => err.push(d));
-    child.on('error', (e) => done({ code: null, out: Buffer.alloc(0), err: e.message }));
+    child.on('error', (e) => done({ code: null, out: Buffer.alloc(0), err: e.message, missing: e.code === 'ENOENT' }));
     child.on('close', (code) => done({ code, out: Buffer.concat(out), err: Buffer.concat(err).toString() }));
     child.stdin.on('error', () => {}); // it ended before it read everything
     child.stdin.end(input);

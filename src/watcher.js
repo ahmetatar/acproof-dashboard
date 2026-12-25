@@ -1,11 +1,17 @@
 import { basename } from 'node:path';
 import { readPlan } from './acproof.js';
+import { readGithub } from './github.js';
 import { buildSnapshot } from './snapshot.js';
 
 /**
  * Keeps the snapshot current. A refresh is cheap (two git reads and some stats); `acproof plan` runs only when what it
- * depends on changed, one at a time, and never while an acproof run may have swapped the test roots.
+ * depends on changed, one at a time, and never while an acproof run may have swapped the test roots. GitHub is asked next
+ * to that, so that a slow network holds nothing up.
  */
+
+/** Milliseconds between two questions to GitHub, and while a check runs. */
+const ASK_GITHUB = 60_000;
+const ASK_GITHUB_RUNNING = 20_000;
 
 export class Watcher {
   /**
@@ -28,6 +34,11 @@ export class Watcher {
     this.listeners = new Set();
     this.refreshing = null;
     this.timer = null;
+    this.github = { state: 'asking', at: null, pulls: [], merged: [] };
+    this.asking = null;
+    this.askAt = 0;
+    this.askedFor = null;
+    this.closing = new AbortController();
   }
 
   /**
@@ -49,8 +60,27 @@ export class Watcher {
   #next(delay) {
     this.timer = setTimeout(async () => {
       await this.refresh();
+      this.#askGithub();
       if (this.listeners.size) this.#next(this.interval);
     }, delay);
+  }
+
+  /** Asks GitHub when it is time, or at once when another feature is done; publishes the answer when it is there. */
+  #askGithub() {
+    if (this.asking || !this.rows || this.closing.signal.aborted) return;
+    const { base } = this.config;
+    const done = this.rows.filter((r) => r.state === 'done' && r.ref && r.ref !== base).map((r) => r.ref);
+    const key = done.join('\0');
+    if (Date.now() < this.askAt && key === this.askedFor) return;
+    this.askedFor = key;
+    this.asking = readGithub(this.project.root, { base, done, signal: this.closing.signal }).then((answer) => {
+      // without an answer the last one stays, with its time
+      this.github = answer.state === 'ok' ? { ...answer, at: Date.now() } : answer.state === 'failed' ? { ...this.github, state: 'failed' } : { at: null, pulls: [], merged: [], ...answer };
+      const running = this.github.pulls.some((p) => p.checks.some((c) => c.state === 'running'));
+      this.askAt = Date.now() + (running ? ASK_GITHUB_RUNNING : ASK_GITHUB);
+      this.asking = null;
+      if (!this.closing.signal.aborted) this.#publish(this.project.readRecords());
+    });
   }
 
   /** Reads what changed and returns the snapshot as JSON. Never rejects; two calls at once share one refresh. */
@@ -102,6 +132,7 @@ export class Watcher {
       rows: this.rows,
       files: this.files,
       records,
+      github: this.github,
       error: this.readError ?? this.planError,
     }));
     if (json !== this.json) {
@@ -116,6 +147,8 @@ export class Watcher {
     clearTimeout(this.timer);
     this.timer = null;
     this.listeners.clear();
+    this.closing.abort();
+    await this.asking;
     await this.refreshing;
   }
 }

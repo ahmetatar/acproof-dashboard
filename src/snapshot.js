@@ -17,6 +17,8 @@ const STEP_OF = {
 /** The states in which report.json is about the code and the approval as they are now. */
 const REPORT_COUNTS = new Set(['failing', 'unevaluated', 'needs-human', 'done']);
 
+const NO_GITHUB = { state: 'none', at: null, pulls: [], merged: [] };
+
 /** The templates keep their examples in HTML comments. */
 const withoutComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '');
 
@@ -83,11 +85,12 @@ export function readAcs(state, spec, report) {
  *   config: { base: string, featureBranch: string, maxIterations: number },
  *   rows: import('./acproof.js').PlanRow[] | null,
  *   files: Map<string, import('./project.js').FeatureFiles>,
- *   records: { loop: any, stop: any, phaseRun: any, run: any, swapped: boolean },
+ *   records: { loop: any, stop: any, phaseRun: any, run: any, swapped: boolean, pr?: any, prWait?: any },
+ *   github?: { state: string, at: number | null, pulls: import('./github.js').Pull[], merged: import('./github.js').Merged[] },
  *   error: { message: string, at: number } | null,
  * }} input rows: null before the first plan was read
  */
-export function buildSnapshot({ name, branch, config, rows, files, records, error }) {
+export function buildSnapshot({ name, branch, config, rows, files, records, github = NO_GITHUB, error }) {
   const running = records.run ? String(records.run.what ?? 'acproof') : null;
   const verifying = /\bverify\s+(\S+)/.exec(running ?? '')?.[1] ?? null;
 
@@ -119,6 +122,9 @@ export function buildSnapshot({ name, branch, config, rows, files, records, erro
     return { n, features: ids.map((f) => f.id), done: ids.filter((f) => f.state === 'done').length };
   });
 
+  const fixes = config.extensions?.pr?.fixes ?? 3;
+  const pulls = github.pulls.map((p) => buildPull(p, features, config.base, records, fixes));
+
   return {
     project: { name, branch, base: config.base },
     loaded: rows !== null,
@@ -133,7 +139,9 @@ export function buildSnapshot({ name, branch, config, rows, files, records, erro
     current,
     features,
     phases,
-    waiting: waitingOnHuman(features),
+    github: { state: github.state, at: github.at },
+    pulls,
+    waiting: waitingOnHuman(features, pulls, github.merged, { branch, base: config.base }),
   };
 }
 
@@ -151,10 +159,31 @@ function iteration({ loop, stop }, current, max) {
 }
 
 /**
- * What only the human can move on, in build order: approvals and sign-offs first, then the merges. A sign-off's command
- * ends at --note, which acproof requires: the page adds what the human writes.
+ * A pull request with its feature, its CI as one state, what the pr extension's agent does about it, and what it needs
+ * from the human (null: nothing now). The extension's records count only for the commit that the pull request is at.
  */
-function waitingOnHuman(features) {
+function buildPull({ checks, fork, sha, ...p }, features, base, records, fixes) {
+  const own = !fork && p.base === base;
+  const has = (state) => checks.some((c) => c.state === state);
+  const ci = !checks.length ? 'none' : ['fail', 'stopped', 'running'].find(has) ?? 'pass';
+  const last = !fork && records.pr?.[p.branch]?.sha === sha ? records.pr[p.branch] : null;
+  const fixing = last && !last.gaveUp && ((last.result === 'conflict' && p.conflict) || (last.result === 'red' && ci === 'fail' && last.reds <= fixes));
+  const agent = fixing ? 'fixing' : !fork && records.prWait?.sha === sha ? 'waiting' : null;
+  const needs = agent ? null
+    : p.unpushed ? 'push'
+    : p.conflict ? 'conflict'
+    : ci === 'fail' || ci === 'stopped' ? 'ci'
+    : ci === 'running' ? null
+    : p.draft ? 'draft' : 'review';
+  return { ...p, feature: (own && features.find((f) => f.ref === p.branch)?.id) || null, ci, checks, agent, needs };
+}
+
+/**
+ * What only the human can move on, in build order: approvals and sign-offs first, then the merges. A sign-off's command
+ * ends at --note, which acproof requires: the page adds what the human writes. A done feature whose pull request needs
+ * nothing from the human now (CI runs, the agent fixes it) is not here; one merged on GitHub only has to be pulled.
+ */
+function waitingOnHuman(features, pulls, merged, { branch, base }) {
   const out = [];
   for (const f of features) {
     if (f.state === 'draft') out.push({ kind: 'approve', id: f.id, title: f.title, command: `/acproof:approve ${f.id}` });
@@ -163,6 +192,12 @@ function waitingOnHuman(features) {
       out.push({ kind: 'signoff', id: f.id, title: f.title, ac: ac.id, acTitle: ac.title, reason: ac.reason, command: `/acproof:signoff ${f.id} ${ac.id} --note` });
     }
   }
-  for (const f of features) if (f.state === 'done' && !f.merged) out.push({ kind: 'merge', id: f.id, title: f.title, branch: f.ref });
+  for (const f of features) {
+    if (f.state !== 'done' || f.merged) continue;
+    const pull = pulls.find((p) => p.feature === f.id);
+    const gone = !pull && merged.find((p) => p.branch === f.ref);
+    if (gone) out.push({ kind: 'pull', id: f.id, title: f.title, number: gone.number, command: branch === base ? 'git pull --ff-only' : `git fetch origin ${base}:${base}` });
+    else if (!pull || pull.needs) out.push({ kind: 'merge', id: f.id, title: f.title, branch: f.ref, pull: pull?.number ?? null });
+  }
   return out;
 }

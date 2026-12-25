@@ -9,7 +9,7 @@ import { run } from './acproof.js';
 
 const CONFIG_FILE = '.acproof/config.json';
 const DEFAULTS = { base: 'main', featuresDir: 'docs/features', featureBranch: 'feature/', maxIterations: 10 };
-const RECORDS = ['acproof-loop', 'acproof-stop', 'acproof-phase-run', 'acproof-run', 'acproof-test-swap', 'acproof-dashboard'];
+const RECORDS = ['acproof-loop', 'acproof-stop', 'acproof-phase-run', 'acproof-run', 'acproof-test-swap', 'acproof-dashboard', 'acproof-pr.json', 'acproof-pr-wait.json'];
 const FEATURE_FILES = { spec: 'spec.md', tasks: 'tasks.md', progress: 'progress.md', report: 'report.json' };
 
 async function git(root, args, input) {
@@ -54,7 +54,7 @@ export class Project {
     return { ...c, featuresDir: String(c.featuresDir).replace(/\/+$/, '') };
   }
 
-  /** acproof's records, each null when it is not there or half written. run: only while its process lives. */
+  /** acproof's records, each null when it is not there or half written. run and prWait: only while the process lives. */
   readRecords() {
     const read = (name) => {
       try {
@@ -65,11 +65,14 @@ export class Project {
       }
     };
     const held = read('acproof-run');
+    const wait = read('acproof-pr-wait.json');
     return {
       loop: read('acproof-loop'),
       stop: read('acproof-stop'),
       phaseRun: read('acproof-phase-run'),
       run: held && isAlive(held.pid) ? held : null,
+      pr: read('acproof-pr.json'),
+      prWait: wait && isAlive(wait.pid) ? wait : null,
       swapped: existsSync(this.records['acproof-test-swap']),
     };
   }

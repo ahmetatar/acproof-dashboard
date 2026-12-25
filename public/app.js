@@ -366,21 +366,33 @@ function drawAge() {
   setText($('loop-age'), [it && `Iteration ${it.n} of ${it.max}`, at && `last signal ${age(at).replaceAll(' ', '\u00a0')}`].filter(Boolean).join(', ').replace(/^l/, 'L'));
 }
 
-const KIND = { approve: 'Approve', signoff: 'Sign off', merge: 'Review and merge' };
+const KIND = { approve: 'Approve', signoff: 'Sign off', merge: 'Review and merge', pull: 'Pull' };
+/** What a pull request needs from you: the label, and the sentence. */
+const NEEDS = {
+  review: ['Review and merge', (p) => (p.ci === 'none' ? 'Done. No check ran on it: review it with that in mind, then merge it.' : 'Done, and CI passed. Review it, then merge it.')],
+  ci: ['Look at CI', (p) => (p.ci === 'fail' ? 'Done here, but CI failed on GitHub.' : 'Done here, but CI was stopped before it had a result.')],
+  conflict: ['Resolve conflict', (p) => `Done here, but it conflicts with ${p.base}.`],
+  draft: ['Mark as ready', () => 'Done. Its pull request is still a draft.'],
+  push: ['Push', (p) => `Done here, but ${plural(p.unpushed, 'commit')} ${p.unpushed === 1 ? 'is' : 'are'} not on GitHub yet. CI below is about the older code.`],
+};
+const pullOf = (w) => snapshot.pulls.find((p) => p.number === w.pull);
 const ASK = {
   approve: () => 'Read the spec, then approve it.',
   signoff: (w) => w.reason,
-  merge: () => 'Done. Review its branch, then merge it.',
+  merge: (w) => (w.pull ? NEEDS[pullOf(w).needs][1](pullOf(w)) : snapshot.github.state === 'asking' ? 'Done. Asking GitHub for its pull request…'
+    : snapshot.github.state === 'ok' ? 'Done. It has no open pull request. Review its branch, then merge it.' : 'Done. Review its branch, then merge it.'),
+  pull: (w) => `Merged on GitHub as #${w.number}. Pull ${snapshot.project.base} to have it here.`,
 };
 
 function drawTickets(s) {
+  drawPulls(s);
   $('waiting-none').hidden = s.waiting.length > 0 || !s.loaded;
-  keyed($('tickets'), s.waiting, (w) => `${w.kind}/${w.id}/${w.ac ?? ''}`, (w) => {
+  keyed($('tickets'), s.waiting, (w) => `${w.kind}/${w.id}/${w.ac ?? ''}/${w.pull ?? ''}`, (w) => {
+    if (w.pull) return h('li', { className: 'ticket', data: { kind: w.kind } }, h('div', { className: 'lead' }, h('span', { className: 'you' }), h('p', { className: 'number' })), about(), pullSlip());
     const code = h('code');
     const copy = h('button', { type: 'button' }, 'Copy');
     copy.setAttribute('aria-live', 'polite');
-    const li = h('li', { className: 'ticket', data: { kind: w.kind } }, h('span', { className: 'you' }, KIND[w.kind]),
-      h('div', { className: 'about' }, h('h3'), h('p', { className: 'what' }), h('p', { className: 'ask' })));
+    const li = h('li', { className: 'ticket', data: { kind: w.kind } }, h('span', { className: 'you' }, KIND[w.kind]), about());
     const action = h('div', { className: 'action' });
     let note = null;
     let hint = null;
@@ -416,7 +428,99 @@ function drawTickets(s) {
     if (w.ac) what.replaceChildren(...acName(w.ac, w.acTitle));
     what.hidden = !w.ac;
     setText(li.querySelector('.ask'), ASK[w.kind](w));
+    if (!w.pull) return;
+    const p = pullOf(w);
+    li.dataset.needs = p.needs;
+    setText(li.querySelector('.you'), NEEDS[p.needs][0]);
+    drawPull(li, p);
   });
+}
+
+const about = () => h('div', { className: 'about' }, h('h3'), h('p', { className: 'what' }), h('p', { className: 'ask' }));
+
+// ── pull requests ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+const CI = {
+  pass: ['CI passed', 'done'],
+  fail: ['CI failed', 'failing'],
+  stopped: ['CI stopped', 'lock-broken'],
+  running: ['CI running', 'running'],
+  none: ['No checks', 'no-spec'],
+};
+const GITHUB = {
+  asking: () => 'Asking GitHub…',
+  ok: (at) => `GitHub at ${clock(at)}`,
+  failed: (at) => (at ? `GitHub does not answer. Pull requests are from ${clock(at)}.` : 'GitHub does not answer. Pull requests are not shown.'),
+  'no-gh': () => 'To see pull requests and CI here, install the GitHub CLI (gh).',
+  'no-login': () => 'To see pull requests and CI here, log in with gh auth login.',
+  none: () => '',
+};
+
+/** A link to GitHub; without an address, only its text. */
+function out(url, props, ...children) {
+  return url ? h('a', { href: url, target: '_blank', rel: 'noreferrer', ...props }, ...children) : h('span', props, ...children);
+}
+
+const ciParts = () => [h('p', { className: 'ci' }), h('div', { className: 'checks', ariaHidden: 'true' }), h('p', { className: 'ci-line' })];
+
+/** The pull request in a ticket: its CI and the way to it. */
+const pullSlip = () => h('div', { className: 'slip' },
+  ...ciParts(), h('p', { className: 'go' }));
+
+/** Those that no ticket shows: CI runs, the agent is on it, its feature is not done, or it has none. */
+function drawPulls(s) {
+  setText($('github'), GITHUB[s.github.state]?.(s.github.at) ?? '');
+  const inTickets = new Set(s.waiting.map((w) => w.pull));
+  const rest = s.pulls.filter((p) => !inTickets.has(p.number));
+  $('others').hidden = !rest.length;
+  setText($('others-title'), rest.length < s.pulls.length ? 'Other open pull requests' : 'Open pull requests');
+  setText($('others-tally'), String(rest.length));
+  keyed($('pulls'), rest, (p) => String(p.number), () => h('li', { className: 'pull' },
+    h('p', { className: 'number' }), h('div', { className: 'about' }, h('h4'), h('p', { className: 'route' })), h('div', {}, ...ciParts())), (li, p) => {
+    drawPull(li, p);
+    const title = li.querySelector('h4');
+    if (title.textContent !== p.title) title.replaceChildren(out(p.url, {}, p.title));
+  });
+}
+
+function drawPull(el, p) {
+  setText(el.querySelector('.number'), `#${p.number}`);
+  const [label, name] = CI[p.ci];
+  const ci = el.querySelector('.ci');
+  if (ci.dataset.ci !== p.ci) {
+    ci.dataset.ci = p.ci;
+    ci.replaceChildren(icon(name), label);
+  }
+  const strip = el.querySelector('.checks');
+  // what is open comes first, so that each state is one block
+  const order = ['fail', 'stopped', 'running', 'pass'];
+  keyed(strip, [...p.checks].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)).map((c, i) => ({ ...c, i })), (c) => String(c.i), () => h('i'), (x, c) => {
+    x.dataset.check = c.state;
+    x.title = c.name;
+  });
+
+  const passed = p.checks.filter((c) => c.state === 'pass').length;
+  const open = p.checks.filter((c) => c.state === 'fail' || c.state === 'stopped');
+  const line = [];
+  if (open.length) {
+    line.push(`${open.length} of ${plural(p.checks.length, 'check')} ${p.ci === 'fail' ? 'did not pass' : 'stopped'}: `);
+    open.slice(0, 3).forEach((c, i) => line.push(i ? ', ' : '', out(c.url, {}, c.name)));
+    if (open.length > 3) line.push(` and ${open.length - 3} more`);
+  } else if (p.checks.length) line.push(`${passed} of ${plural(p.checks.length, 'check')} passed`);
+  if (p.agent) line.push(line.length ? '. ' : '', p.agent === 'fixing' ? 'The agent is to fix it.' : 'The agent waits for it.');
+  redraw(el.querySelector('.ci-line'), JSON.stringify([open, passed, p.checks.length, p.agent]), line);
+
+  const route = el.querySelector('.route');
+  if (route) redraw(route, JSON.stringify([p.branch, p.base, p.draft, p.conflict]), [h('span', {}, p.branch), ' → ', h('span', {}, p.base), p.draft ? ', draft' : '', p.conflict && ', ', p.conflict && h('b', {}, 'has conflicts')].filter(Boolean));
+  const go = el.querySelector('.go');
+  if (go) redraw(go, String(p.url), [out(p.url, {}, 'Open on GitHub', icon('out'))]);
+}
+
+/** Replaces the children only when what they are drawn from changed: a focused link stays focused. */
+function redraw(el, from, children) {
+  if (el.dataset.from === from) return;
+  el.dataset.from = from;
+  el.replaceChildren(...children);
 }
 
 /** Each word in one piece: a line break inside `--note` would read as two. */
