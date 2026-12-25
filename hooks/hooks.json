@@ -1,8 +1,9 @@
 {
-  "description": "/acproof-dashboard:open starts the dashboard without a turn of the agent. The others record in .git/acproof-loop that the loop stopped when no Stop hook runs: an interrupt (Claude Code 2.1.335 or later), an API error, the end of the session, and only in the record this session wrote. None holds the agent up.",
+  "description": "/acproof-dashboard:open starts the dashboard without a turn of the agent. loop-end.js records in .git/acproof-loop that the loop stopped when no Stop hook runs: an interrupt (Claude Code 2.1.335 or later), an API error, the end of the session, and only in the record this session wrote. activity.js records in .git/acproof-activity which acproof skill the agent took up, which subagents run and what still runs in the background when a turn ends. None holds the agent up.",
   "hooks": {
     "UserPromptExpansion": [
-      { "matcher": "acproof-dashboard:open", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/open.js\"" }] }
+      { "matcher": "acproof-dashboard:open", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/open.js\"" }] },
+      { "matcher": "^acproof:.*", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/activity.js\"" }] }
     ],
     "Interrupt": [
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/loop-end.js\"" }] }
@@ -11,7 +12,23 @@
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/loop-end.js\"" }] }
     ],
     "SessionEnd": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/loop-end.js\"" }] }
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/loop-end.js\"" }] },
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/activity.js\"" }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "Skill", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/activity.js\"" }] }
+    ],
+    "SubagentStart": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/activity.js\"" }] }
+    ],
+    "SubagentStop": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/activity.js\"" }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/activity.js\"" }] }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/activity.js\"" }] }
     ]
   }
 }

@@ -115,6 +115,14 @@ h1.longer { font-size: clamp(36px, 5.4vw, 82px); line-height: .94; }
 #laps { width: 200px; height: 8px; margin: 10px auto 0; }
 .loop-age { color: var(--ink-2); font-size: 14px; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
+/* the subagents at work, each a small robot */
+.helpers { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 20px; margin: 12px 0 0; padding: 0; list-style: none; text-align: left; }
+.helpers[hidden] { display: none; }
+.helpers li { display: flex; align-items: center; gap: 10px; line-height: 1.3; }
+.helpers .who { width: 36px; height: 45px; flex: none; }
+.helpers b { display: block; font-weight: 680; }
+.helpers .since { color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+
 /* ── the agent ─────────────────────────────────────────────────────────────────────────────────────────────────── */
 .who { display: block; width: 100%; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .who * { transform-box: view-box; }
@@ -375,6 +383,7 @@ dialog::backdrop { background: rgb(7 8 10 / .5); }
   .loop-state { margin: 0; font-size: 22px; }
   #laps { margin: 8px 0 0; width: 100%; }
   .loop-quip { font-size: 15px; }
+  .helpers { justify-content: flex-start; }
   .steps li { font-size: 13px; font-stretch: 84%; }
   .owner { font-size: 12px; gap: 4px; }
   .bar { margin: 14px 0 10px; }

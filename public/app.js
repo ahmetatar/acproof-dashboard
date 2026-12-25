@@ -40,6 +40,10 @@ const WHY = {
   'session-end': 'The session ended',
 };
 
+/** What the agent does, by the acproof skill it took up; on a feature its step says it better (STEP_WORK). */
+const SKILLS = { setup: 'Setting up', plan: 'Planning', spec: 'Writing specs', implement: 'Building', verify: 'Verifying' };
+const STEP_WORK = { Build: 'Building', Verify: 'Verifying', Evaluate: 'Evaluating' };
+
 /** Said under the state, for fun; what is really going on is always on the line below. */
 const QUIPS = {
   working: ['Running in circles, on purpose', 'Leg day, again', 'Chasing green ticks', 'No snacks until it passes', 'Going nowhere, making progress', 'This wheel ships code'],
@@ -129,8 +133,26 @@ function keyed(parent, items, key, create, update) {
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const feature = (id) => snapshot?.features.find((f) => f.id === id);
-const isHuman = (f) => f.state === 'draft' || f.state === 'needs-human';
-const stateLabel = (f) => (f.merged ? 'Merged' : f.step === 'Verify' ? 'Verifying now' : STATES[f.state] ?? f.state);
+const isHuman = (f) => !f.writing && (f.state === 'draft' || f.state === 'needs-human');
+const stateLabel = (f) => (f.writing ? 'Spec being written' : f.merged ? 'Merged' : f.step === 'Verify' ? 'Verifying now' : STATES[f.state] ?? f.state);
+
+/** What the agent does now, or null when that is not known. */
+function work(s) {
+  const f = feature(s.current);
+  return (['implement', 'verify'].includes(s.skill) && f && STEP_WORK[f.step]) || SKILLS[s.skill] || null;
+}
+
+const loopLabel = (s) => (s.loop.state === 'working' && work(s)) || LOOP[s.loop.state];
+
+/** Why the loop is in its state; what runs in the background by name, when that is known. */
+function loopWhy(s) {
+  if (s.loop.why === 'background') {
+    if (s.agents.length) return `Waiting for: ${s.agents.map((a) => a.name.toLowerCase()).join(', ')}`;
+    const rest = s.tasks.length ? s.tasks : s.running ? [s.running] : [];
+    if (rest.length) return `Still running in the background: ${rest.join(', ')}`;
+  }
+  return WHY[s.loop.why] ?? s.loop.why;
+}
 
 /** The headline: the longer it is, the smaller it is set. */
 function setHeadline(text) {
@@ -200,7 +222,7 @@ function drawHero(s) {
     if (total) setHeadline(done === total ? `All ${plural(total, 'feature')} done` : `${done} of ${plural(total, 'feature')} done`);
     else setHeadline(s.loaded ? 'No features yet' : s.project.name);
     state.dataset.state = '';
-    state.replaceChildren(!total && s.loaded ? 'Plan them with the acproof:plan skill.' : total ? 'No feature branch is checked out.' : '');
+    state.replaceChildren(SKILLS[s.skill] ? `${SKILLS[s.skill]}${s.skill === 'plan' ? ': the features and their order may still change.' : '.'}` : !total && s.loaded ? 'Plan them with the acproof:plan skill.' : total ? 'No feature branch is checked out.' : '');
     return;
   }
   setText($('job-id'), f.id);
@@ -275,8 +297,13 @@ function drawLoop(s) {
   const l = s.loop;
   const state = l?.state ?? 'unknown';
   document.querySelector('.hero').dataset.loop = state;
-  setText($('loop-state'), l ? LOOP[l.state] : 'Loop state unknown');
-  setText($('loop-why'), l ? WHY[l.why] ?? l.why : 'No signal yet. It needs an acproof that records the loop, and one prompt in Claude Code.');
+  setText($('loop-state'), l ? loopLabel(s) : 'Loop state unknown');
+  setText($('loop-why'), l ? loopWhy(s) : 'No signal yet. It needs an acproof that records the loop, and one prompt in Claude Code.');
+  keyed($('helpers'), s.agents, (a) => `${a.id}/${a.at}`, (a) => {
+    const robot = $('agent').content.firstElementChild.cloneNode(true);
+    return h('li', { data: { pose: 'idle' } }, robot, h('span', {}, h('b', {}, a.name), h('span', { className: 'since' })));
+  });
+  $('helpers').hidden = !s.agents.length;
   drawAge();
   drawQuip();
   turnWheel();
@@ -361,6 +388,7 @@ drawWheel();
 still.onchange = () => { if (snapshot) draw(); };
 
 function drawAge() {
+  (snapshot?.agents ?? []).forEach((a, i) => setText($('helpers').children[i].querySelector('.since'), `started ${age(a.at)}`));
   const at = snapshot?.loop?.at;
   const it = snapshot?.iteration;
   setText($('loop-age'), [it && `Iteration ${it.n} of ${it.max}`, at && `last signal ${age(at).replaceAll(' ', '\u00a0')}`].filter(Boolean).join(', ').replace(/^l/, 'L'));
@@ -755,7 +783,7 @@ function reach(id, next, found = new Set()) {
 /** The tab says what matters when the page is in the background. */
 function drawTitle(s) {
   const you = s.waiting.length;
-  const loop = s.loop ? LOOP[s.loop.state] : null;
+  const loop = s.loop ? loopLabel(s) : null;
   document.title = [you ? `(${you}) Waiting on you` : loop, s.project.name].filter(Boolean).join(' · ');
 }
 

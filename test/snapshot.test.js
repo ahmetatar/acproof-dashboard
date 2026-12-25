@@ -153,6 +153,58 @@ describe('the snapshot', () => {
     });
   });
 
+  describe('what the agent does', () => {
+    const LOOP = { session: 's1', state: 'working', why: 'prompt', feature: null, at: 5 };
+    const lines = (...events) => `${events.map((e) => JSON.stringify({ session: 's1', at: 100, ...e })).join('\n')}\n{"half`;
+    const does = (events, { loop = {}, records = {}, ...rest } = {}) => snap({ ...rest, records: { loop: { ...LOOP, ...loop }, activity: lines(...events), ...records } });
+    const spec = { event: 'skill', name: 'spec' };
+    const ended = { state: 'stopped', why: 'ended' };
+    const start = { event: 'agent-start', id: 'a1', type: 'acproof:spec-reviewer' };
+    const stop = (...tasks) => ({ event: 'stop', tasks });
+    const shell = { id: 'b1', type: 'shell', label: 'Run the tests' };
+
+    it('names the skill of this session, until it stops or ends', () => {
+      assert.equal(does([{ event: 'skill', name: 'plan' }, spec]).skill, 'spec');
+      assert.equal(does([spec, { event: 'skill', name: 'plan', session: 's2' }]).skill, 'spec');
+      assert.equal(does([spec], { loop: ended }).skill, null);
+      assert.equal(does([spec, { event: 'end' }]).skill, null);
+      assert.equal(snap().skill, null);
+    });
+
+    it('shows the subagents that run, and forgets one the last Stop did not list', () => {
+      assert.deepEqual(does([start]).agents, [{ id: 'a1', name: 'Spec reviewer', at: 100 }]);
+      assert.deepEqual(does([start, { event: 'agent-end', id: 'a1' }]).agents, []);
+      assert.deepEqual(does([start, { event: 'agent-end', id: 'a1' }, { ...start, at: 200 }]).agents.map((a) => a.at), [200], 'resumed');
+      assert.deepEqual(does([start, stop()]).agents, []);
+      assert.deepEqual(does([stop({ id: 'a2', type: 'subagent', agent: 'acproof:evaluator', label: 'x' })]).agents.map((a) => a.name), ['Evaluator']);
+    });
+
+    it('waits, not stopped, while something runs in the background', () => {
+      const state = (events, extra) => { const s = does(events, extra); return [s.loop.state, s.loop.why, ...s.tasks]; };
+      assert.deepEqual(state([stop(shell)], { loop: ended }), ['waiting', 'background', 'Run the tests']);
+      assert.deepEqual(state([start], { loop: { state: 'stopped', why: 'human-command' } }), ['waiting', 'background']);
+      assert.deepEqual(state([], { loop: { state: 'stopped', why: 'human-command' }, records: { run: { pid: 1, what: 'acproof approve a' } } }), ['waiting', 'background']);
+      assert.deepEqual(state([stop(shell), stop()], { loop: ended }), ['stopped', 'ended']);
+      assert.deepEqual(state([stop(shell)]), ['working', 'prompt', 'Run the tests']);
+      for (const why of ['interrupted', 'api-error', 'session-end']) assert.deepEqual(state([start, stop(shell)], { loop: { state: 'stopped', why } }), ['stopped', why]);
+    });
+
+    it('shows the feature whose spec is written, first on Spec and then on Approval', () => {
+      const rows = [row('a', 'draft'), row('b', 'draft'), row('c', 'approved'), row('d', 'no-spec')];
+      const files = { a: { specAt: 150 }, b: { specAt: 90 }, c: { specAt: 300 }, d: { specAt: null } };
+      const at = (events, extra) => {
+        const s = does(events, { rows, files, ...extra });
+        return [s.current, s.features[0].step, s.waiting.map((w) => w.id).join()];
+      };
+      assert.deepEqual(at([spec]), ['a', 'Spec', 'b']);
+      assert.deepEqual(at([spec], { loop: ended }), ['a', 'Approval', 'a,b']);
+      assert.deepEqual(at([spec, stop(shell)], { loop: ended }), ['a', 'Spec', 'b']);
+      assert.deepEqual(at([{ ...spec, at: 200 }]), [null, 'Approval', 'a,b'], 'no spec was written since');
+      assert.deepEqual(at([{ event: 'skill', name: 'plan' }]), [null, 'Approval', 'a,b']);
+      assert.deepEqual(at([spec], { branch: 'feature/c' }), ['c', 'Approval', 'a,b'], 'the branch names the feature');
+    });
+  });
+
   it('says when nothing was read yet', () => {
     assert.equal(snap({ rows: null }).loaded, false);
     assert.equal(snap().loaded, true);

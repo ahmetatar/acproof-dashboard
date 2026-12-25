@@ -9,7 +9,7 @@ import { run } from './acproof.js';
 
 const CONFIG_FILE = '.acproof/config.json';
 const DEFAULTS = { base: 'main', featuresDir: 'docs/features', featureBranch: 'feature/', maxIterations: 10 };
-const RECORDS = ['acproof-loop', 'acproof-stop', 'acproof-phase-run', 'acproof-run', 'acproof-test-swap', 'acproof-dashboard', 'acproof-pr.json', 'acproof-pr-wait.json'];
+const RECORDS = ['acproof-loop', 'acproof-stop', 'acproof-phase-run', 'acproof-run', 'acproof-test-swap', 'acproof-dashboard', 'acproof-pr.json', 'acproof-pr-wait.json', 'acproof-activity'];
 const FEATURE_FILES = { spec: 'spec.md', tasks: 'tasks.md', progress: 'progress.md', report: 'report.json' };
 
 async function git(root, args, input) {
@@ -74,6 +74,7 @@ export class Project {
       pr: read('acproof-pr.json'),
       prWait: wait && isAlive(wait.pid) ? wait : null,
       swapped: existsSync(this.records['acproof-test-swap']),
+      activity: readText(this.records['acproof-activity']),
     };
   }
 
@@ -101,15 +102,16 @@ export class Project {
 
   /**
    * The files of each feature as text (null: not there), read where acproof read its state: the working tree when
-   * `ref` is checked out, else the branch's last commit; nothing without a ref.
+   * `ref` is checked out, else the branch's last commit; nothing without a ref. specAt: when the working tree's spec.md
+   * was last written.
    * @param {Array<{ id: string, ref: string | null }>} rows
    * @param {string} featuresDir
    * @param {string | null} branch the checked-out branch
    * @returns {Promise<Map<string, FeatureFiles>>}
-   * @typedef {{ spec: string | null, tasks: string | null, progress: string | null, report: string | null }} FeatureFiles
+   * @typedef {{ spec: string | null, tasks: string | null, progress: string | null, report: string | null, specAt: number | null }} FeatureFiles
    */
   async featureFiles(rows, featuresDir, branch) {
-    const out = new Map(rows.map((r) => [r.id, { spec: null, tasks: null, progress: null, report: null }]));
+    const out = new Map(rows.map((r) => [r.id, { spec: null, tasks: null, progress: null, report: null, specAt: modified(join(this.root, featuresDir, r.id, FEATURE_FILES.spec)) }]));
     const wanted = [];
     for (const { id, ref } of rows) {
       if (!ref) continue;
@@ -175,6 +177,14 @@ function dirs(path) {
     return readdirSync(path, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
   } catch {
     return [];
+  }
+}
+
+function modified(path) {
+  try {
+    return statSync(path).mtimeMs;
+  } catch {
+    return null;
   }
 }
 

@@ -5,6 +5,17 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The page says what the agent does: planning, writing specs, building, verifying or evaluating. While a spec is written
+  on the base, its feature is shown with its steps.
+- Every subagent at work is shown by name, with when it started, as a small robot under the wheel.
+
+### Fixed
+
+- The robot slept while a test run, or an `/acproof:approve` that takes long, went on in the background. It now walks,
+  and the page names what still runs.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

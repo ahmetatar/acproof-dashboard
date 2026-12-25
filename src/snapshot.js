@@ -1,3 +1,5 @@
+import { readActivity } from './activity.js';
+
 /** Pure: what was read from the project → the snapshot the page draws. No file, git or clock access here. */
 
 export const STEPS = ['Spec', 'Approval', 'Build', 'Verify', 'Evaluate', 'Done'];
@@ -16,6 +18,9 @@ const STEP_OF = {
 
 /** The states in which report.json is about the code and the approval as they are now. */
 const REPORT_COUNTS = new Set(['failing', 'unevaluated', 'needs-human', 'done']);
+
+/** Why the loop stopped when no Stop hook ran: what the last one listed says nothing about now. */
+const CUT_OFF = new Set(['interrupted', 'api-error', 'session-end']);
 
 const NO_GITHUB = { state: 'none', at: null, pulls: [], merged: [] };
 
@@ -85,7 +90,7 @@ export function readAcs(state, spec, report) {
  *   config: { base: string, featureBranch: string, maxIterations: number },
  *   rows: import('./acproof.js').PlanRow[] | null,
  *   files: Map<string, import('./project.js').FeatureFiles>,
- *   records: { loop: any, stop: any, phaseRun: any, run: any, swapped: boolean, pr?: any, prWait?: any },
+ *   records: { loop: any, stop: any, phaseRun: any, run: any, swapped: boolean, pr?: any, prWait?: any, activity?: string | null },
  *   github?: { state: string, at: number | null, pulls: import('./github.js').Pull[], merged: import('./github.js').Merged[] },
  *   error: { message: string, at: number } | null,
  * }} input rows: null before the first plan was read
@@ -94,9 +99,26 @@ export function buildSnapshot({ name, branch, config, rows, files, records, gith
   const running = records.run ? String(records.run.what ?? 'acproof') : null;
   const verifying = /\bverify\s+(\S+)/.exec(running ?? '')?.[1] ?? null;
 
+  const recorded = readLoop(records.loop);
+  const activity = readActivity(records.activity, records.loop?.session);
+  const cutOff = CUT_OFF.has(recorded?.why);
+  const agents = cutOff ? [] : activity.agents;
+  const tasks = cutOff ? [] : activity.tasks;
+  // acproof lets the agent stop while a test run or a human's command goes on in the background: the work has not ended
+  const loop = recorded?.state === 'stopped' && !cutOff && (agents.length || tasks.length || running)
+    ? { ...recorded, state: 'waiting', why: 'background' }
+    : recorded;
+  const active = Boolean(loop) && loop.state !== 'stopped';
+
+  const onBranch = branch?.startsWith(config.featureBranch) ? branch.slice(config.featureBranch.length) : null;
+  const checkedOut = (rows ?? []).some((r) => r.id === onBranch) ? onBranch : null;
+  const specced = checkedOut ? null : speccedFeature(rows ?? [], files, activity.skill);
+  const current = checkedOut ?? specced;
+
   const features = (rows ?? []).map((row) => {
     const f = files.get(row.id) ?? {};
-    const step = STEP_OF[row.state] ?? 'Build';
+    const writing = active && row.id === specced;
+    const step = writing ? 'Spec' : STEP_OF[row.state] ?? 'Build';
     const acs = readAcs(row.state, f.spec, f.report);
     return {
       id: row.id,
@@ -104,6 +126,7 @@ export function buildSnapshot({ name, branch, config, rows, files, records, gith
       dependsOn: row.dependsOn ?? [],
       phase: row.phase,
       state: row.state,
+      writing,
       ref: row.ref,
       step: step === 'Build' && verifying === row.id ? 'Verify' : step,
       merged: row.state === 'done' && row.ref === config.base,
@@ -113,9 +136,6 @@ export function buildSnapshot({ name, branch, config, rows, files, records, gith
       note: parseLastNote(f.progress),
     };
   });
-
-  const onBranch = branch?.startsWith(config.featureBranch) ? branch.slice(config.featureBranch.length) : null;
-  const current = features.some((f) => f.id === onBranch) ? onBranch : null;
 
   const phases = [...new Set(features.map((f) => f.phase))].sort((a, b) => a - b).map((n) => {
     const ids = features.filter((f) => f.phase === n);
@@ -129,7 +149,10 @@ export function buildSnapshot({ name, branch, config, rows, files, records, gith
     project: { name, branch, base: config.base },
     loaded: rows !== null,
     error,
-    loop: readLoop(records.loop),
+    loop,
+    skill: active ? activity.skill?.name ?? null : null,
+    agents,
+    tasks,
     running,
     busy: Boolean(records.run) || records.swapped,
     iteration: iteration(records, current, config.maxIterations),
@@ -143,6 +166,18 @@ export function buildSnapshot({ name, branch, config, rows, files, records, gith
     pulls,
     waiting: waitingOnHuman(features, pulls, github.merged, { branch, base: config.base }),
   };
+}
+
+/**
+ * The feature whose spec the spec skill works on, for a branch that names none (specs are written on the base): the one
+ * whose spec.md was written last since the skill started. Null before one was: never guessed.
+ */
+function speccedFeature(rows, files, skill) {
+  if (skill?.name !== 'spec') return null;
+  const written = rows
+    .filter((r) => STEPS.indexOf(STEP_OF[r.state]) < STEPS.indexOf('Build') && files.get(r.id)?.specAt >= skill.at)
+    .sort((a, b) => files.get(b.id).specAt - files.get(a.id).specAt);
+  return written[0]?.id ?? null;
 }
 
 /** The loop's record, or null when there is none or it is not one: never guessed. */
@@ -186,7 +221,7 @@ function buildPull({ checks, fork, sha, ...p }, features, base, records, fixes) 
 function waitingOnHuman(features, pulls, merged, { branch, base }) {
   const out = [];
   for (const f of features) {
-    if (f.state === 'draft') out.push({ kind: 'approve', id: f.id, title: f.title, command: `/acproof:approve ${f.id}` });
+    if (f.state === 'draft' && !f.writing) out.push({ kind: 'approve', id: f.id, title: f.title, command: `/acproof:approve ${f.id}` });
     if (f.state !== 'needs-human') continue;
     for (const ac of f.acs.filter((a) => a.verdict === 'needs-human')) {
       out.push({ kind: 'signoff', id: f.id, title: f.title, ac: ac.id, acTitle: ac.title, reason: ac.reason, command: `/acproof:signoff ${f.id} ${ac.id} --note` });

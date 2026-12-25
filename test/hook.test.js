@@ -82,6 +82,57 @@ describe('the hooks that see the loop end', () => {
   });
 });
 
+describe('the hook that records what the agent does', () => {
+  const FILE = '.git/acproof-activity';
+  let repo;
+  const fire = (input, cwd = repo.dir) => {
+    const r = spawnSync(process.execPath, [join(ROOT, 'hooks/activity.js')], { cwd, encoding: 'utf8', input: JSON.stringify({ session_id: 's1', cwd, ...input }) });
+    assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
+  };
+  const events = () => (existsSync(join(repo.dir, FILE)) ? repo.read(FILE).trim().split('\n').map((l) => { const { session, at, ...e } = JSON.parse(l); return e; }) : []);
+
+  before(() => { repo = exampleRepo(); });
+  after(() => repo.cleanup());
+  beforeEach(() => repo.rm(FILE));
+
+  it('is registered for each of its events', () => {
+    const { hooks } = read('hooks/hooks.json');
+    for (const event of ['PreToolUse', 'UserPromptExpansion', 'SubagentStart', 'SubagentStop', 'Stop', 'SessionStart', 'SessionEnd']) {
+      assert.ok(hooks[event].some((g) => /hooks\/activity\.js"$/.test(g.hooks[0].command)), event);
+    }
+  });
+
+  it('records the skills of acproof, called or typed, but not those of a subagent or of others', () => {
+    const skill = (name, extra) => fire({ hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill: name }, ...extra });
+    skill('acproof:spec');
+    skill('optic:look');
+    skill('acproof:verify', { agent_id: 'a1' });
+    fire({ hook_event_name: 'UserPromptExpansion', command_name: 'acproof:plan' });
+    assert.deepEqual(events(), [{ event: 'skill', name: 'spec' }, { event: 'skill', name: 'plan' }]);
+  });
+
+  it('records subagents, what a Stop leaves running, and the end', () => {
+    fire({ hook_event_name: 'SubagentStart', agent_id: 'a1', agent_type: 'acproof:evaluator' }, join(repo.dir, 'src'));
+    fire({ hook_event_name: 'SubagentStop', agent_id: 'a1' });
+    fire({ hook_event_name: 'Stop', background_tasks: [{ id: 'b1', type: 'shell', status: 'running', command: 'npm test' }] });
+    fire({ hook_event_name: 'Stop' });
+    fire({ hook_event_name: 'SessionEnd' });
+    assert.deepEqual(events(), [
+      { event: 'agent-start', id: 'a1', type: 'acproof:evaluator' },
+      { event: 'agent-end', id: 'a1' },
+      { event: 'stop', tasks: [{ id: 'b1', type: 'shell', label: 'npm test' }] },
+      { event: 'end' },
+    ]);
+  });
+
+  it('writes nothing outside a project of acproof, and shortens a long record when a session starts', () => {
+    fire({ hook_event_name: 'SessionEnd' }, tmpdir());
+    repo.write(FILE, `${JSON.stringify({ event: 'end', pad: 'x'.repeat(1000) })}\n`.repeat(300));
+    fire({ hook_event_name: 'SessionStart' });
+    assert.equal(events().length, 200);
+  });
+});
+
 describe('/acproof-dashboard:open', () => {
   let repo;
   const env = { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, ACPROOF_BIN: ACPROOF, PATH: '' };
