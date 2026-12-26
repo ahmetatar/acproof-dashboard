@@ -1,6 +1,6 @@
 {
   "name": "@acproof/dashboard",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A local, read-only page for a project that uses acproof: whether the loop runs, which feature and step it is on, and what waits on you.",
   "keywords": [
     "acproof",
