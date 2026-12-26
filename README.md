@@ -32,8 +32,11 @@ do: they mark `.git/acproof-loop` as stopped. An interrupt needs Claude Code 2.1
   acceptance criteria and its tasks. Its state is written next to it.
 - **Whose step it is**: over every step, the agent or you. The step under way blinks, yellow when it is your turn.
 - **The loop**: the agent runs in its wheel while it works, walks while the loop waits, and the wheel runs out when it
-  stops. Next to it the state and why; the iteration of the run; the age of the last signal. Without the plugin
-  above, a turn you interrupt stays "working" with an old signal; a Claude Code that was killed always does.
+  stops. The colour of the wheel says whose turn it is. Below it the state and why, the iteration of the run, and the
+  age of the last signal once it is a minute old. Without the plugin above, a turn you interrupt stays "working" with
+  an old signal; a Claude Code that was killed always does.
+- **Criteria and tasks**: how many of each are done, what is open and which task is next. "See the list" opens the
+  criteria at the side with the evaluator's reasons, the open ones first, and the last progress note.
 - **What it does**: planning, writing specs, building, verifying or evaluating, and every subagent at work. A spec is
   written on the base, so its feature is shown once its `spec.md` was changed. This needs the plugin: its hooks
   record it in `.git/acproof-activity`. A dev server left in the background keeps the robot walking; the page names it.
@@ -44,7 +47,7 @@ do: they mark `.git/acproof-loop` as stopped. An interrupt needs Claude Code 2.1
   commits are not pushed. While CI runs, or the agent fixes it (the `pr` extension), it is not your turn. A feature merged
   on GitHub asks you to pull.
 - **Phases**: every feature with its state, and lines to what it is built on (a dependency that another one
-  implies has no line of its own; the card names them all). On a narrow
+  implies has no line of its own; pointing at a card lights up all of them). On a narrow
   screen, phases that are done or not started are closed. Click a feature for its criteria, the
   evaluator's reasons and the last progress note.
 
@@ -53,6 +56,8 @@ The loop's state needs an acproof that records it (`.git/acproof-loop`). Without
 Pull requests need the GitHub CLI (`gh`), logged in. It is asked once a minute, every 20 seconds while a check runs, and
 only while a page is open. Without it, or without a network, the page says so and shows the rest. Nothing else uses the
 network.
+
+The page is light or dark as your system is, until you choose one at the top.
 
 ## What it does not do
 

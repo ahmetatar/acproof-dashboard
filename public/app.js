@@ -23,9 +23,11 @@ const VERDICTS = {
   pending: ['Tests pass, not judged yet', 'unevaluated'],
   unverified: ['Not verified', 'no-spec'],
 };
+/** What is said of the criteria that have not passed; one to sign off is under "Waiting on you". */
+const OPEN_ACS = { fail: 'failed', pending: 'not judged yet', unverified: 'not verified' };
 const LOOP = { working: 'Agent working', waiting: 'Agent waiting', stopped: 'Agent stopped' };
 const WHY = {
-  prompt: 'A turn is under way',
+  prompt: '', // the state says it
   'sent-back': 'Sent back to finish the work',
   background: 'The evaluator or a verify is still running',
   extension: 'An extension waits on something, such as CI',
@@ -33,7 +35,7 @@ const WHY = {
   'loop-off': 'The loop is turned off',
   cap: 'Reached the iteration limit',
   'no-change': 'Nothing changed since the last turn',
-  ended: 'The agent ended its turn',
+  ended: '',
   interrupted: 'You interrupted it',
   'no-turn': 'No turn is under way',
   'api-error': 'An API error ended its turn',
@@ -44,23 +46,14 @@ const WHY = {
 const SKILLS = { setup: 'Setting up', plan: 'Planning', spec: 'Writing specs', implement: 'Building', verify: 'Verifying' };
 const STEP_WORK = { Build: 'Building', Verify: 'Verifying', Evaluate: 'Evaluating' };
 
-/** Said under the state, for fun; what is really going on is always on the line below. */
-const QUIPS = {
-  working: ['Running in circles, on purpose', 'Leg day, again', 'Chasing green ticks', 'No snacks until it passes', 'Going nowhere, making progress', 'This wheel ships code'],
-  waiting: ['Walking it off', 'A gentle lap while others work', 'Keeping its legs warm'],
-  stopped: ['Napping in the wheel', 'Do not poke', 'Dreaming of green tests'],
-  done: ['Look, no failing tests', 'Victory lap completed'],
-  unknown: ['Is this thing on?'],
-};
 /** Who moves a feature on at each step. */
 const OWNERS = { Spec: 'agent', Approval: 'you', Build: 'agent', Verify: 'agent', Evaluate: 'agent', Done: 'you' };
 
 let snapshot = null;
 let seenAt = null;
 let online = true;
-/** The feature the panel shows, and the AC it was opened for. */
+/** The feature the panel shows. */
 let shown = null;
-let shownAc = null;
 
 // ── small helpers ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -95,12 +88,6 @@ function shape(tag, attributes) {
 const breakable = (title) => title.replace(/([_/.])(?=\w)/g, '$1\u200b').replace(/\p{L}{18,}/gu, (word) => word
   .replace(/(?<=\p{L}{3})(?<=[aeıioöuüâîûyàéèêáíóúäå])(?=[^aeıioöuüâîûyàéèêáíóúäå][aeıioöuüâîûyàéèêáíóúäå]\p{L}{2})/giu, '\u00ad')
   .replace(/(?<=\p{L}{2}[^aeıioöuüâîûyàéèêáíóúäå\u00ad])(?=[^aeıioöuüâîûyàéèêáíóúäå\u00ad][aeıioöuüâîûyàéèêáíóúäå]\p{L}{2})/giu, '\u00ad'));
-
-/** Fills a bar, one segment per item; past `most` they would blur, so each then stands for more than one. */
-function drawBar(el, done, total, most) {
-  const shown = Math.min(total, most);
-  keyed(el, Array.from({ length: shown }, (_, i) => i), String, () => h('i'), (x, i) => { x.className = i < Math.floor((done / total) * shown + 1e-9) ? 'on' : ''; });
-}
 
 /** An AC's id and title, told apart by their type. */
 const acName = (id, title) => [h('span', { className: 'ac-id' }, id), ` ${title}`];
@@ -177,7 +164,7 @@ function draw() {
   if (!s) return;
   setText($('project'), s.project.name);
   setText($('branch'), s.project.branch ?? '');
-  setText($('phase-run'), s.phaseRun ? `Building phase ${s.phaseRun.phase}, switched feature ${plural(s.phaseRun.move, 'time')} (limit ${s.phaseRun.max})` : '');
+  setText($('phase-run'), s.phaseRun ? `Phase run on phase ${s.phaseRun.phase}: ${s.phaseRun.move} of ${s.phaseRun.max} switches` : '');
   $('main').hidden = false;
   drawHero(s);
   drawLoop(s);
@@ -215,22 +202,28 @@ function drawHero(s) {
   const total = s.features.length;
   const done = s.features.filter((x) => x.state === 'done').length;
   $('steps').hidden = !f;
-  $('measures').hidden = !f;
+  $('counts').hidden = !f && !s.agents.length;
+  $('criteria').hidden = $('tasks').hidden = !f;
+  $('agents').hidden = !s.agents.length;
+  setText($('agents-value'), `${s.agents.length} at work`);
+  $('hero').classList.toggle('brief', !f);
   const state = $('job-state');
+  state.hidden = false;
   if (!f) {
-    setText($('job-id'), s.project.branch ? `on ${s.project.branch}` : '');
     if (total) setHeadline(done === total ? `All ${plural(total, 'feature')} done` : `${done} of ${plural(total, 'feature')} done`);
     else setHeadline(s.loaded ? 'No features yet' : s.project.name);
     state.dataset.state = '';
+    delete state.dataset.drawn;
     state.replaceChildren(SKILLS[s.skill] ? `${SKILLS[s.skill]}${s.skill === 'plan' ? ': the features and their order may still change.' : '.'}` : !total && s.loaded ? 'Plan them with the acproof:plan skill.' : total ? 'No feature branch is checked out.' : '');
     return;
   }
-  setText($('job-id'), f.id);
   setHeadline(f.title);
   drawState(state, f);
 
   const at = STEPS.indexOf(f.step);
   const yours = isHuman(f) || s.waiting.some((w) => w.id === f.id);
+  // the steps say "done" and "your turn" already
+  state.hidden = yours || (f.state === 'done' && !f.merged);
   const runs = online && s.loop && s.loop.state !== 'stopped' && (!s.loop.feature || s.loop.feature === f.id);
   keyed($('steps'), STEPS, (x) => x, (x) => h('li', {}, h('span', { className: 'owner' }), h('span', { className: 'dot' }, icon('done')), h('span', { className: 'step-name' }, x)), (li, x) => {
     const i = STEPS.indexOf(x);
@@ -246,35 +239,14 @@ function drawHero(s) {
     setText(li.querySelector('.owner'), now && yours ? 'Your turn' : owner === 'you' ? 'You' : 'Agent');
   });
 
-  setText($('ac-tally'), f.acs.length ? `${f.acsPassed} of ${f.acs.length} passed` : '');
-  const dense = f.acs.length > 24;
-  $('strip').classList.toggle('dense', dense);
-  keyed($('strip'), f.acs, (a) => `${f.id}/${a.id}`, (a) => {
-    const b = h('button', { type: 'button', className: 'patch', onclick: () => openDetail(f.id, a.id) });
-    b.onpointerenter = b.onfocus = () => readAc(a.id);
-    b.onpointerleave = b.onblur = () => readAc(null);
-    return b;
-  }, (b, a) => {
-    const name = dense ? a.id.replace('AC-', '') : a.id;
-    if (b.dataset.verdict !== a.verdict || b.textContent !== name) b.replaceChildren(icon(VERDICTS[a.verdict]?.[1] ?? 'no-spec'), name);
-    b.dataset.verdict = a.verdict;
-    b.setAttribute('aria-label', `${a.id} ${a.title}: ${VERDICTS[a.verdict]?.[0] ?? a.verdict}`);
-  });
-  if (dense && $('strip').dataset.of !== f.id) { // more than fit: start at the first one that is open
-    const open = $('strip').children[f.acs.findIndex((a) => a.verdict !== 'pass')];
-    $('strip').scrollTop = open ? open.offsetTop - $('strip').offsetTop - 4 : 0;
-  }
-  $('strip').dataset.of = f.id;
-  readAc(null);
+  const count = (verdict) => f.acs.filter((a) => a.verdict === verdict).length;
+  $('criteria').disabled = !f.acs.length;
+  setText($('criteria-value'), f.acs.length ? `${f.acsPassed} of ${f.acs.length} passed` : 'None yet');
+  setText($('criteria-note'), Object.entries(OPEN_ACS).map(([v, label]) => count(v) && `${count(v)} ${label}`).filter(Boolean).join(', '));
 
   const t = f.tasks;
-  setText($('task-tally'), t.total ? `${t.done} of ${t.total} done` : '');
-  drawBar($('task-bar'), t.done, t.total, 40);
-  $('next-task').replaceChildren(...(f.state === 'done' && t.next
-    ? ['Done is decided by the criteria, not by these boxes.']
-    : t.next
-    ? ['Next task: ', h('b', {}, ...acName(t.next.id, t.next.title))]
-    : [t.total ? 'Every task is ticked off.' : 'No tasks written yet.']));
+  setText($('tasks-value'), t.total ? `${t.done} of ${t.total} done` : 'None yet');
+  setText($('tasks-note'), t.next && f.state !== 'done' ? `Next: ${t.next.title}` : '');
 }
 
 function drawState(el, f) {
@@ -285,46 +257,23 @@ function drawState(el, f) {
   el.replaceChildren(icon(f.merged ? 'merged' : f.state), stateLabel(f));
 }
 
-/** The line under the strip: the AC pointed at, else the first one that has not passed. */
-function readAc(id) {
-  const f = feature(snapshot.current);
-  if (!f) return;
-  const a = f.acs.find((x) => x.id === (id ?? null)) ?? f.acs.find((x) => x.verdict !== 'pass') ?? f.acs[0];
-  $('readout').replaceChildren(...(a ? [`${VERDICTS[a.verdict]?.[0] ?? a.verdict}: `, h('b', {}, ...acName(a.id, a.title))] : ['No acceptance criteria written yet.']));
-}
-
 function drawLoop(s) {
   const l = s.loop;
   const state = l?.state ?? 'unknown';
-  document.querySelector('.hero').dataset.loop = state;
+  const stage = $('stage');
+  stage.dataset.loop = state;
+  // the colour of the wheel: whose turn it is, else what the loop does
+  stage.dataset.light = !online ? 'off' : state === 'working' || state === 'waiting' ? state : s.waiting.length ? 'yours' : mood() === 'done' ? 'done' : 'off';
   setText($('loop-state'), l ? loopLabel(s) : 'Loop state unknown');
   setText($('loop-why'), l ? loopWhy(s) : 'No signal yet. It needs an acproof that records the loop, and one prompt in Claude Code.');
-  keyed($('helpers'), s.agents, (a) => `${a.id}/${a.at}`, (a) => {
-    const robot = $('agent').content.firstElementChild.cloneNode(true);
-    return h('li', { data: { pose: 'idle' } }, robot, h('span', {}, h('b', {}, a.name), h('span', { className: 'since' })));
-  });
-  $('helpers').hidden = !s.agents.length;
   drawAge();
-  drawQuip();
   turnWheel();
-
-  const it = s.iteration;
-  // past 40 the segments blur: each then stands for more than one iteration
-  const laps = Math.min(it?.max ?? 0, 40);
-  $('laps').hidden = !laps;
-  keyed($('laps'), Array.from({ length: laps }, (_, i) => i), String, () => h('i'), (el, i) => { el.className = i < Math.ceil((it.n / it.max) * laps) ? 'on' : ''; });
 }
 
 /** What the loop panel plays: the loop's state, or `done` when it stopped on a feature that is. */
 function mood() {
   const state = snapshot?.loop?.state ?? 'unknown';
   return state === 'stopped' && feature(snapshot.current)?.state === 'done' ? 'done' : state;
-}
-
-/** A new line every eight seconds, while there is more than one. */
-function drawQuip() {
-  const lines = QUIPS[mood()];
-  setText($('loop-quip'), lines[Math.floor(Date.now() / 8000) % lines.length]);
 }
 
 // ── the wheel ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -388,10 +337,11 @@ drawWheel();
 still.onchange = () => { if (snapshot) draw(); };
 
 function drawAge() {
-  (snapshot?.agents ?? []).forEach((a, i) => setText($('helpers').children[i].querySelector('.since'), `started ${age(a.at)}`));
+  setText($('agents-note'), (snapshot?.agents ?? []).map((a) => (Date.now() - a.at < 60_000 ? `${a.name}, just started` : `${a.name}, for ${age(a.at).replace(' ago', '')}`)).join('; '));
   const at = snapshot?.loop?.at;
   const it = snapshot?.iteration;
-  setText($('loop-age'), [it && `Iteration ${it.n} of ${it.max}`, at && `last signal ${age(at).replaceAll(' ', '\u00a0')}`].filter(Boolean).join(', ').replace(/^l/, 'L'));
+  const old = at && (Date.now() - at > 60_000 || snapshot.loop.state === 'stopped'); // a fresh signal is no news
+  setText($('loop-age'), [it && `Iteration ${it.n} of ${it.max}`, old && `last signal ${age(at).replaceAll(' ', '\u00a0')}`].filter(Boolean).join(', ').replace(/^l/, 'L'));
 }
 
 const KIND = { approve: 'Approve', signoff: 'Sign off', merge: 'Review and merge', pull: 'Pull' };
@@ -416,19 +366,23 @@ function drawTickets(s) {
   drawPulls(s);
   $('waiting-none').hidden = s.waiting.length > 0 || !s.loaded;
   keyed($('tickets'), s.waiting, (w) => `${w.kind}/${w.id}/${w.ac ?? ''}/${w.pull ?? ''}`, (w) => {
-    if (w.pull) return h('li', { className: 'ticket', data: { kind: w.kind } }, h('div', { className: 'lead' }, h('span', { className: 'you' }), h('p', { className: 'number' })), about(), pullSlip());
-    const code = h('code');
-    const copy = h('button', { type: 'button' }, 'Copy');
-    copy.setAttribute('aria-live', 'polite');
     const li = h('li', { className: 'ticket', data: { kind: w.kind } }, h('span', { className: 'you' }, KIND[w.kind]), about());
-    const action = h('div', { className: 'action' });
+    if (w.pull) {
+      li.append(h('div', { className: 'action' }, h('div', { className: 'command' })));
+      return li;
+    }
+    const code = h('code');
+    const label = w.kind === 'merge' ? 'Copy branch' : 'Copy command';
+    const copy = h('button', { type: 'button' }, label);
+    copy.setAttribute('aria-live', 'polite');
+    showCommand(code, commandOf(w, ''));
     let note = null;
     let hint = null;
     if (w.kind === 'signoff') {
-      note = h('input', { type: 'text', autocomplete: 'off', placeholder: 'For example: opened it on a phone, it works' });
-      hint = h('span', { className: 'hint', hidden: true }, 'Write what you checked first: acproof asks for it.');
+      code.hidden = true; // the command is long, and only what is written into it matters
+      note = h('input', { type: 'text', autocomplete: 'off', placeholder: 'What did you check and see?', ariaLabel: 'What did you check and see?' });
+      hint = h('p', { className: 'hint', role: 'status', hidden: true }, 'Write what you checked first: acproof asks for it.');
       note.oninput = () => { hint.hidden = true; showCommand(code, commandOf(w, note.value)); };
-      action.append(h('label', {}, 'What did you check and see?', note, hint));
     }
     copy.onclick = async () => {
       if (note && !cleanNote(note.value)) {
@@ -440,15 +394,14 @@ function drawTickets(s) {
       try {
         await navigator.clipboard.writeText(commandOf(w, note?.value ?? ''));
       } catch {
+        code.hidden = false;
         getSelection().selectAllChildren(code);
         done = 'Selected';
       }
       copy.textContent = done;
-      setTimeout(() => { copy.textContent = 'Copy'; }, 1600);
+      setTimeout(() => { copy.textContent = label; }, 1600);
     };
-    showCommand(code, commandOf(w, ''));
-    action.append(h('div', { className: 'command' }, code, copy));
-    li.append(action);
+    li.append(h('div', { className: 'action' }, hint, h('div', { className: 'command' }, note, code, copy)));
     return li;
   }, (li, w) => {
     setText(li.querySelector('h3'), w.title);
@@ -460,7 +413,11 @@ function drawTickets(s) {
     const p = pullOf(w);
     li.dataset.needs = p.needs;
     setText(li.querySelector('.you'), NEEDS[p.needs][0]);
-    drawPull(li, p);
+    const go = li.querySelector('.command');
+    redraw(go, String(p.url), [h('code', {}, `#${p.number}`), p.url && out(p.url, {}, 'Open on GitHub', icon('out'))].filter(Boolean));
+    const failed = openChecks(p);
+    redraw(li.querySelector('.what'), JSON.stringify(p.checks), failed);
+    li.querySelector('.what').hidden = !failed.length;
   });
 }
 
@@ -477,7 +434,7 @@ const CI = {
 };
 const GITHUB = {
   asking: () => 'Asking GitHub…',
-  ok: (at) => `GitHub at ${clock(at)}`,
+  ok: () => '',
   failed: (at) => (at ? `GitHub does not answer. Pull requests are from ${clock(at)}.` : 'GitHub does not answer. Pull requests are not shown.'),
   'no-gh': () => 'To see pull requests and CI here, install the GitHub CLI (gh).',
   'no-login': () => 'To see pull requests and CI here, log in with gh auth login.',
@@ -489,12 +446,6 @@ function out(url, props, ...children) {
   return url ? h('a', { href: url, target: '_blank', rel: 'noreferrer', ...props }, ...children) : h('span', props, ...children);
 }
 
-const ciParts = () => [h('p', { className: 'ci' }), h('div', { className: 'checks', ariaHidden: 'true' }), h('p', { className: 'ci-line' })];
-
-/** The pull request in a ticket: its CI and the way to it. */
-const pullSlip = () => h('div', { className: 'slip' },
-  ...ciParts(), h('p', { className: 'go' }));
-
 /** Those that no ticket shows: CI runs, the agent is on it, its feature is not done, or it has none. */
 function drawPulls(s) {
   setText($('github'), GITHUB[s.github.state]?.(s.github.at) ?? '');
@@ -502,9 +453,8 @@ function drawPulls(s) {
   const rest = s.pulls.filter((p) => !inTickets.has(p.number));
   $('others').hidden = !rest.length;
   setText($('others-title'), rest.length < s.pulls.length ? 'Other open pull requests' : 'Open pull requests');
-  setText($('others-tally'), String(rest.length));
   keyed($('pulls'), rest, (p) => String(p.number), () => h('li', { className: 'pull' },
-    h('p', { className: 'number' }), h('div', { className: 'about' }, h('h4'), h('p', { className: 'route' })), h('div', {}, ...ciParts())), (li, p) => {
+    h('p', { className: 'number' }), h('div', { className: 'about' }, h('h4'), h('p', { className: 'route' })), h('p', { className: 'ci' })), (li, p) => {
     drawPull(li, p);
     const title = li.querySelector('h4');
     if (title.textContent !== p.title) title.replaceChildren(out(p.url, {}, p.title));
@@ -514,34 +464,18 @@ function drawPulls(s) {
 function drawPull(el, p) {
   setText(el.querySelector('.number'), `#${p.number}`);
   const [label, name] = CI[p.ci];
+  const failed = openChecks(p);
+  const agent = p.agent && (p.agent === 'fixing' ? 'The agent is to fix it.' : 'The agent waits for it.');
   const ci = el.querySelector('.ci');
-  if (ci.dataset.ci !== p.ci) {
-    ci.dataset.ci = p.ci;
-    ci.replaceChildren(icon(name), label);
-  }
-  const strip = el.querySelector('.checks');
-  // what is open comes first, so that each state is one block
-  const order = ['fail', 'stopped', 'running', 'pass'];
-  keyed(strip, [...p.checks].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)).map((c, i) => ({ ...c, i })), (c) => String(c.i), () => h('i'), (x, c) => {
-    x.dataset.check = c.state;
-    x.title = c.name;
-  });
+  ci.dataset.ci = p.ci;
+  redraw(ci, JSON.stringify([p.ci, p.checks, p.agent]), [icon(name), h('span', {}, label, ...(failed.length ? [': ', ...failed] : []), agent ? `. ${agent}` : '')]);
+  redraw(el.querySelector('.route'), JSON.stringify([p.branch, p.base, p.draft, p.conflict]), [h('span', {}, p.branch), ' → ', h('span', {}, p.base), p.draft ? ', draft' : '', p.conflict && ', ', p.conflict && h('b', {}, 'has conflicts')].filter(Boolean));
+}
 
-  const passed = p.checks.filter((c) => c.state === 'pass').length;
+/** The names of the checks that failed or stopped, three at most, each a link to it. */
+function openChecks(p) {
   const open = p.checks.filter((c) => c.state === 'fail' || c.state === 'stopped');
-  const line = [];
-  if (open.length) {
-    line.push(`${open.length} of ${plural(p.checks.length, 'check')} ${p.ci === 'fail' ? 'did not pass' : 'stopped'}: `);
-    open.slice(0, 3).forEach((c, i) => line.push(i ? ', ' : '', out(c.url, {}, c.name)));
-    if (open.length > 3) line.push(` and ${open.length - 3} more`);
-  } else if (p.checks.length) line.push(`${passed} of ${plural(p.checks.length, 'check')} passed`);
-  if (p.agent) line.push(line.length ? '. ' : '', p.agent === 'fixing' ? 'The agent is to fix it.' : 'The agent waits for it.');
-  redraw(el.querySelector('.ci-line'), JSON.stringify([open, passed, p.checks.length, p.agent]), line);
-
-  const route = el.querySelector('.route');
-  if (route) redraw(route, JSON.stringify([p.branch, p.base, p.draft, p.conflict]), [h('span', {}, p.branch), ' → ', h('span', {}, p.base), p.draft ? ', draft' : '', p.conflict && ', ', p.conflict && h('b', {}, 'has conflicts')].filter(Boolean));
-  const go = el.querySelector('.go');
-  if (go) redraw(go, String(p.url), [out(p.url, {}, 'Open on GitHub', icon('out'))]);
+  return [...open.slice(0, 3).flatMap((c, i) => [i ? ', ' : '', out(c.url, {}, c.name)]), open.length > 3 ? ` and ${open.length - 3} more` : ''].filter(Boolean);
 }
 
 /** Replaces the children only when what they are drawn from changed: a focused link stays focused. */
@@ -593,10 +527,9 @@ function drawPhases(s) {
   const active = underWay(s);
   keyed($('columns'), untangled(s), (p) => String(p.n), (p) => h('div', { className: 'phase' },
     h('div', { className: 'phase-head' }, h('h3', {}, `Phase ${p.n}`), h('p', { className: 'tally' }),
-      h('button', { type: 'button', className: 'toggle', onclick: () => { opened.set(p.n, !(opened.get(p.n) ?? underWay(snapshot).has(p.n))); drawPhases(snapshot); } }), h('div', { className: 'bar', ariaHidden: 'true' })),
+      h('button', { type: 'button', className: 'toggle', onclick: () => { opened.set(p.n, !(opened.get(p.n) ?? underWay(snapshot).has(p.n))); drawPhases(snapshot); } })),
     h('ul', { className: 'cards' })), (el, p) => {
-    setText(el.querySelector('.tally'), `${p.done} of ${plural(p.features.length, 'feature')} done`);
-    drawBar(el.querySelector('.bar'), p.done, p.features.length, 24);
+    setText(el.querySelector('.tally'), `${p.done} of ${p.features.length} done`);
     const open = opened.get(p.n) ?? active.has(p.n);
     el.classList.toggle('closed', !open);
     const toggle = el.querySelector('.toggle');
@@ -605,7 +538,6 @@ function drawPhases(s) {
     toggle.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} the features of phase ${p.n}`);
     keyed(el.querySelector('.cards'), p.features, (id) => id, (id) => {
       const b = h('button', { type: 'button', className: 'card', data: { id }, onclick: () => openDetail(id) },
-        h('span', { className: 'job-id' }, id),
         h('span', { className: 'card-title' }),
         h('span', { className: 'card-state' }), h('span', { className: 'card-deps' }));
       b.onpointerenter = b.onfocus = () => trace(id);
@@ -618,6 +550,7 @@ function drawPhases(s) {
       setText(b.querySelector('.card-title'), breakable(f.title));
       b.title = f.title; // a long one is cut after four lines
       drawState(b.querySelector('.card-state'), f);
+      b.dataset.kind = f.state === 'done' ? 'done' : f.state === 'no-spec' && !f.writing ? 'idle' : isHuman(f) ? 'yours' : 'open';
       const deps = f.dependsOn.length ? `After ${f.dependsOn.join(', ')}` : '';
       const line = b.querySelector('.card-deps');
       if (line.textContent !== deps) line.replaceChildren(...deps.split(' ').flatMap((w, i) => (i ? [' ', h('span', {}, w)] : [h('span', {}, w)])));
@@ -676,7 +609,7 @@ function drawLinks() {
     const r = c.getBoundingClientRect();
     return { left: r.left - box.left, right: r.right - box.left, cards: [...c.querySelectorAll('.card')].map((card) => {
       const b = card.getBoundingClientRect();
-      return { id: card.dataset.id, top: b.top - box.top, bottom: b.bottom - box.top, mid: b.top + Math.min(b.height / 2, 72) - box.top };
+      return { id: card.dataset.id, top: b.top - box.top, bottom: b.bottom - box.top, mid: b.top + Math.min(b.height / 2, 40) - box.top };
     }) };
   });
   const place = new Map(columns.flatMap((c, column) => c.cards.map((card) => [card.id, { ...card, column }])));
@@ -789,13 +722,11 @@ function drawTitle(s) {
 
 // ── one feature ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function openDetail(id, ac = null) {
+function openDetail(id) {
   shown = id;
-  shownAc = ac;
   drawDetail();
   if (!$('detail').open) $('detail').showModal();
   $('detail').scrollTop = 0;
-  $('detail').querySelector('.target-ac')?.scrollIntoView({ block: 'center' });
 }
 
 function drawDetail() {
@@ -804,9 +735,9 @@ function drawDetail() {
   setText($('detail-id'), f.ref ? `${f.id} on ${f.ref}` : f.id);
   setText($('detail-text'), breakable(f.title));
   drawState($('detail-state'), f);
-  $('detail-acs').replaceChildren(...(f.acs.length ? f.acs.map((a) => {
+  $('detail-acs').replaceChildren(...(f.acs.length ? [...f.acs].sort((a, b) => (a.verdict === 'pass') - (b.verdict === 'pass')).map((a) => {
     const [label, name] = VERDICTS[a.verdict] ?? [a.verdict, 'no-spec'];
-    return h('li', { className: a.id === shownAc ? 'target-ac' : '', data: { verdict: a.verdict } },
+    return h('li', { data: { verdict: a.verdict } },
       icon(name),
       h('div', {}, h('b', {}, ...acName(a.id, a.title)), h('p', { className: 'verdict' }, a.signedOff ? 'Passed, signed off by a human' : label)),
       a.reason && h('p', { className: 'reason' }, ...inline(a.reason)));
@@ -826,9 +757,28 @@ function drawNote(note) {
   return [h('p', { className: 'tally' }, note.title), list];
 }
 
+$('criteria').onclick = () => openDetail(snapshot.current);
 $('detail-close').onclick = () => $('detail').close();
 $('detail').onclick = (e) => { if (e.target === $('detail')) $('detail').close(); };
 $('detail').onclose = () => { shown = null; };
+
+// ── light and dark ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+
+function drawTheme() {
+  const now = document.documentElement.dataset.theme ?? (systemDark.matches ? 'dark' : 'light');
+  for (const b of $('themes').children) b.setAttribute('aria-pressed', String(b.dataset.themeChoice === now));
+}
+for (const b of $('themes').children) {
+  b.onclick = () => {
+    document.documentElement.dataset.theme = b.dataset.themeChoice;
+    document.cookie = `acproof-theme=${b.dataset.themeChoice}; path=/; max-age=31536000; samesite=strict`; // read by theme.js
+    drawTheme();
+  };
+}
+systemDark.onchange = drawTheme;
+drawTheme();
 
 // ── the live connection ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -851,7 +801,6 @@ events.onerror = () => {
 };
 setInterval(() => {
   drawAge();
-  if (snapshot) drawQuip();
 }, 1000);
 new ResizeObserver(() => {
   if (!snapshot) return;

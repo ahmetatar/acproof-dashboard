@@ -153,7 +153,7 @@ describe('the dashboard on a real project', () => {
     const page = await ask(port, '/', { host: `localhost:${port}` });
     assert.equal(page.status, 200);
     assert.match(page.headers['content-security-policy'], /^default-src 'self';/);
-    for (const path of ['/app.js', '/style.css', '/icon.svg', '/archivo-latin.woff2']) assert.equal((await ask(port, path)).status, 200, path);
+    for (const path of ['/app.js', '/theme.js', '/style.css', '/icon.svg', '/archivo-latin.woff2']) assert.equal((await ask(port, path)).status, 200, path);
     for (const path of ['/../package.json', '/%2e%2e/package.json', '/api', '/constructor']) assert.equal((await ask(port, path)).status, 404, path);
   });
 

@@ -8,6 +8,7 @@
 <link rel="icon" href="/icon.svg">
 <link rel="preload" href="/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
 <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -24,6 +25,8 @@
   <symbol id="i-out" viewBox="0 0 16 16"><path d="M4.5 11.5l7-7M5.5 4.5h6v6"/></symbol>
   <symbol id="i-done" viewBox="0 0 16 16"><path d="M2.5 8.5l3.7 3.7 7.3-8"/></symbol>
   <symbol id="i-merged" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.8"/><circle cx="4.5" cy="12.5" r="1.8"/><circle cx="12" cy="9" r="1.8"/><path d="M4.5 5.3v5.4M4.5 5.3c.4 2.6 2.7 3.7 5.7 3.7"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.2v1.4M8 13.4v1.4M1.2 8h1.4M13.4 8h1.4M3.2 3.2l1 1M11.8 11.8l1 1M3.2 12.8l1-1M11.8 4.2l1-1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.6 9.8A6 6 0 0 1 6.2 2.4a6 6 0 1 0 7.4 7.4z"/></symbol>
 </svg>
 
 <!-- The agent. Which parts show and move is up to data-pose around it (style.css). -->
@@ -61,67 +64,60 @@
     <p class="project" id="project"></p>
     <p class="branch" id="branch"></p>
     <p class="phase-run" id="phase-run"></p>
+    <div class="themes" id="themes" role="group" aria-label="Theme">
+      <button type="button" data-theme-choice="light"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>Light</button>
+      <button type="button" data-theme-choice="dark"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button>
+    </div>
   </header>
 
   <p class="notice" id="notice" role="status" hidden></p>
 
   <main id="main" hidden>
-    <section class="hero" aria-labelledby="headline">
+    <section class="panel hero" id="hero" aria-labelledby="headline">
       <div class="job">
-        <p class="job-id" id="job-id"></p>
         <h1 id="headline"><span id="headline-text"></span></h1>
         <p class="job-state" id="job-state"></p>
+        <ol class="steps" id="steps" aria-label="Steps of this feature"></ol>
+        <div class="counts" id="counts">
+          <button class="count" id="criteria" type="button" aria-haspopup="dialog">
+            <span class="count-name">Acceptance criteria</span>
+            <span class="count-value" id="criteria-value"></span>
+            <span class="count-note" id="criteria-note"></span>
+            <span class="count-more">See the list</span>
+          </button>
+          <div class="count" id="tasks">
+            <span class="count-name">Tasks</span>
+            <span class="count-value" id="tasks-value"></span>
+            <span class="count-note" id="tasks-note"></span>
+          </div>
+          <div class="count" id="agents">
+            <span class="count-name">Subagents</span>
+            <span class="count-value" id="agents-value"></span>
+            <span class="count-note" id="agents-note"></span>
+          </div>
+        </div>
       </div>
 
-      <div class="loop" id="loop">
-        <div class="wheel">
-          <svg viewBox="0 0 250 250" aria-hidden="true">
-            <path class="stand" d="M136 112L84 240M136 112l52 128M66 240h142"/>
-            <circle class="inside" cx="136" cy="112" r="100"/><circle class="inside" cx="112" cy="120" r="100"/>
-            <circle class="rear" cx="136" cy="112" r="100"/>
-            <g id="spokes"><path class="spoke" d="M136 12v200M49.4 62l173.2 100M49.4 162l173.2-100"/></g>
-            <g id="rungs"></g>
-            <g id="runner"></g>
-            <circle class="rim" cx="112" cy="120" r="100"/>
-          </svg>
-        </div>
-        <div class="loop-text">
+      <div class="stage" id="stage">
+        <svg class="wheel" viewBox="6 6 236 238" aria-hidden="true">
+          <path class="stand" d="M136 112L84 240M136 112l52 128M66 240h142"/>
+          <circle class="inside" cx="136" cy="112" r="100"/><circle class="inside" cx="112" cy="120" r="100"/>
+          <circle class="rear" cx="136" cy="112" r="100"/>
+          <g id="spokes"><path class="spoke" d="M136 12v200M49.4 62l173.2 100M49.4 162l173.2-100"/></g>
+          <g id="rungs"></g>
+          <g id="runner"></g>
+          <circle class="rim" cx="112" cy="120" r="100"/>
+        </svg>
+        <div>
           <p class="loop-state" id="loop-state"></p>
-          <p class="loop-quip" id="loop-quip" aria-hidden="true"></p>
           <p class="loop-why" id="loop-why"></p>
           <p class="loop-age" id="loop-age"></p>
-          <ul class="helpers" id="helpers" aria-label="Subagents at work" hidden></ul>
-          <div class="bar" id="laps" aria-hidden="true"></div>
         </div>
       </div>
 
-      <ol class="steps" id="steps" aria-label="Steps of this feature"></ol>
-
-      <div class="measures" id="measures">
-        <div>
-          <h2><span>Acceptance criteria</span> <span class="tally" id="ac-tally"></span></h2>
-          <div class="strip" id="strip"></div>
-          <p class="readout" id="readout"></p>
-        </div>
-        <div>
-          <h2><span>Tasks</span> <span class="tally" id="task-tally"></span></h2>
-          <div class="bar" id="task-bar" aria-hidden="true"></div>
-          <p class="readout" id="next-task"></p>
-        </div>
-      </div>
     </section>
 
-    <section class="waiting" aria-labelledby="waiting-title">
-      <div class="waiting-head"><h2 id="waiting-title">Waiting on you</h2><p class="github" id="github"></p></div>
-      <p class="quiet" id="waiting-none">Nothing right now.</p>
-      <ul class="tickets" id="tickets"></ul>
-      <div class="others" id="others" hidden>
-        <h3><span id="others-title"></span> <span class="tally" id="others-tally"></span></h3>
-        <ul class="pulls" id="pulls"></ul>
-      </div>
-    </section>
-
-    <section class="plan" aria-labelledby="plan-title">
+    <section class="panel plan" aria-labelledby="plan-title">
       <h2 id="plan-title">Phases</h2>
       <div class="scroll">
         <div class="phases" id="phases">
@@ -129,6 +125,17 @@
           <div class="columns" id="columns"></div>
         </div>
       </div>
+    </section>
+
+    <section class="panel waiting" id="waiting" aria-labelledby="waiting-title">
+      <div class="waiting-head"><h2 id="waiting-title">Waiting on you</h2><p class="github" id="github"></p></div>
+      <p class="quiet" id="waiting-none">Nothing right now.</p>
+      <ul class="tickets" id="tickets"></ul>
+    </section>
+
+    <section class="panel others" id="others" aria-labelledby="others-title" hidden>
+      <h2 id="others-title"></h2>
+      <ul class="pulls" id="pulls"></ul>
     </section>
   </main>
 

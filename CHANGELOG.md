@@ -5,6 +5,21 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A switch between light and dark. Without a choice the page follows the system.
+
+### Changed
+
+- The page has a new, quieter design, and says each thing once. It has Claude's warm colours,
+  in which blue is the agent and yellow is you. The colour of the robot's wheel tells whether it
+  works, stopped, is done or it is your turn.
+- The acceptance criteria are one count with one list, which opens at the side with the open ones first. The tasks are a
+  count and the next one.
+- The subagents at work are a line of text below the tasks, and the phases come before what waits on you.
+- What waits on you comes in cards of one height with one action each. A pull request's CI is said in words, with links to
+  the checks that failed.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
