@@ -203,7 +203,7 @@ function drawHero(s) {
   const done = s.features.filter((x) => x.state === 'done').length;
   $('steps').hidden = !f;
   $('counts').hidden = !f && !s.agents.length;
-  $('criteria').hidden = $('tasks').hidden = !f;
+  $('criteria').hidden = !f;
   $('agents').hidden = !s.agents.length;
   setText($('agents-value'), `${s.agents.length} at work`);
   const state = $('job-state');
@@ -242,10 +242,6 @@ function drawHero(s) {
   $('criteria').disabled = !f.acs.length;
   setText($('criteria-value'), f.acs.length ? `${f.acsPassed} of ${f.acs.length} passed` : 'None yet');
   setText($('criteria-note'), Object.entries(OPEN_ACS).map(([v, label]) => count(v) && `${count(v)} ${label}`).filter(Boolean).join(', '));
-
-  const t = f.tasks;
-  setText($('tasks-value'), t.total ? `${t.done} of ${t.total} done` : 'None yet');
-  setText($('tasks-note'), t.next && f.state !== 'done' ? `Next: ${t.next.title}` : '');
 }
 
 function drawState(el, f) {

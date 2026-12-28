@@ -109,7 +109,7 @@ h1.longer { font-size: 25px; line-height: 1.12; }
 [data-state=failing] > .icon, [data-state=lock-broken] > .icon { color: var(--critical); }
 
 /* the readouts under the wheel: what, how many, what is open */
-.counts { flex: 1 1 auto; overflow-y: auto; display: grid; border-radius: var(--round); background: var(--card); box-shadow: var(--lift); }
+.counts { flex: 0 1 auto; overflow-y: auto; display: grid; border-radius: var(--round); background: var(--card); box-shadow: var(--lift); }
 .count { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 1px 12px; padding: 11px 16px; border: 0; border-radius: var(--round); background: none; text-align: left; }
 .count:not([hidden]) ~ .count { border-top: 1px solid var(--rule); border-radius: 0; }
 .count-name { font-size: 14px; color: var(--ink-2); }

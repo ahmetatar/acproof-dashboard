@@ -28,15 +28,14 @@ do: they mark `.git/acproof-loop` as stopped. An interrupt needs Claude Code 2.1
 
 ## What it shows
 
-- **The current feature**, from the checked-out branch, or the one whose spec is being written: its step (Spec, Approval, Build, Verify, Evaluate, Done), its
-  acceptance criteria and its tasks. Its state is written next to it.
+- **The current feature**, from the checked-out branch, or the one whose spec is being written: its step (Spec, Approval, Build, Verify, Evaluate, Done)
+  and its acceptance criteria. Its state is written next to it.
 - **Whose step it is**: over every step, the agent or you. The step under way blinks, yellow when it is your turn.
 - **The loop**: the agent runs in its wheel while it works, walks while the loop waits, and the wheel runs out when it
   stops. The colour of the wheel says whose turn it is. Below it the state and why, the iteration of the run, and the
   age of the last signal once it is a minute old. Without the plugin above, a turn you interrupt stays "working" with
   an old signal; a Claude Code that was killed always does.
-- **Criteria and tasks**: how many of each are done, what is open and which task is next. "See the list" opens the
-  criteria at the side with the evaluator's reasons, the open ones first, and the last progress note.
+- **Acceptance criteria**: how many have passed and what is open. "See the list" opens them at the side with the evaluator's reasons, the open ones first, and the last progress note.
 - **What it does**: planning, writing specs, building, verifying or evaluating, and every subagent at work. A spec is
   written on the base, so its feature is shown once its `spec.md` was changed. This needs the plugin: its hooks
   record it in `.git/acproof-activity`. A dev server left in the background keeps the robot walking; the page names it.

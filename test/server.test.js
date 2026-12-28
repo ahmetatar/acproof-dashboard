@@ -64,12 +64,6 @@ describe('the dashboard on a real project', () => {
   let project;
   before(async () => {
     repo = exampleRepo();
-    // acproof no longer writes tasks.md, but projects still have them
-    for (const [id, n] of [['orders', 2], ['create-order', 3]]) {
-      repo.write(`docs/features/${id}/tasks.md`, `# Tasks\n\n${Array.from({ length: n }, (_, i) => `- [x] \`T-0${i + 1}\` Task ${i + 1}\n`).join('')}`);
-    }
-    repo.git('add', '-A');
-    repo.git('commit', '-q', '--allow-empty', '-m', 'tasks');
     project = await openProject(join(repo.dir, 'src'));
     server = await startServer(new Watcher(project, ACPROOF, { interval: 100 }), 0);
   });
@@ -86,7 +80,7 @@ describe('the dashboard on a real project', () => {
     const s = JSON.parse((await ask(server.port, '/api/snapshot')).body);
     assert.equal(s.error, null);
     assert.equal(s.loop, null);
-    assert.deepEqual(s.features.map((f) => [f.id, f.phase, f.ref, f.tasks.total, f.acs.length]), [['orders', 0, 'main', 2, 2], ['create-order', 1, 'feature/create-order', 3, 3]]);
+    assert.deepEqual(s.features.map((f) => [f.id, f.phase, f.ref, f.acs.length]), [['orders', 0, 'main', 2], ['create-order', 1, 'feature/create-order', 3]]);
     assert.equal(s.features[1].note.title, 'today', 'read from its own branch while main is checked out');
     assert.equal(repo.git('worktree', 'list').split('\n').length, 1);
   });
@@ -99,11 +93,11 @@ describe('the dashboard on a real project', () => {
       assert.equal((await page.next((s) => s.loop)).loop.state, 'working');
       repo.git('switch', '-q', 'feature/create-order');
       assert.equal((await page.next((s) => s.current)).project.branch, 'feature/create-order');
-      const tasks = 'docs/features/create-order/tasks.md';
-      repo.write(tasks, `${repo.read(tasks)}- [ ] \`T-08\` One more\n`);
-      await page.next((s) => s.features[1].tasks.next?.id === 'T-08');
-      repo.write(tasks, repo.read(tasks).replace('T-08', 'T-09'));
-      await page.next((s) => s.features[1].tasks.next?.id === 'T-09'); // git status says the same as before
+      const progress = 'docs/features/create-order/progress.md';
+      repo.write(progress, `${repo.read(progress)}\n## day 8\n\n- **Did:** more\n`);
+      await page.next((s) => s.features[1].note?.title === 'day 8');
+      repo.write(progress, repo.read(progress).replace('day 8', 'day 9'));
+      await page.next((s) => s.features[1].note?.title === 'day 9'); // git status says the same as before
     } finally {
       page.close();
       repo.git('checkout', '-q', '--', '.');

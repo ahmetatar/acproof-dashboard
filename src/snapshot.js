@@ -28,17 +28,6 @@ const NO_GITHUB = { state: 'none', at: null, pulls: [], merged: [] };
 const withoutComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '');
 
 /**
- * @param {string | null} text tasks.md
- * @returns {{ done: number, total: number, next: { id: string, title: string } | null }}
- */
-export function parseTasks(text) {
-  const all = [...withoutComments(text ?? '').matchAll(/^\s*- \[([ xX])\] `(T-\d+)`[ \t]*(.*)$/gm)]
-    .map((m) => ({ done: m[1] !== ' ', id: m[2], title: m[3].trim() }));
-  const open = all.find((t) => !t.done);
-  return { done: all.filter((t) => t.done).length, total: all.length, next: open ? { id: open.id, title: open.title } : null };
-}
-
-/**
  * @param {string | null} text spec.md
  * @returns {Array<{ id: string, title: string }>}
  */
@@ -130,7 +119,6 @@ export function buildSnapshot({ name, branch, config, rows, files, records, gith
       ref: row.ref,
       step: step === 'Build' && verifying === row.id ? 'Verify' : step,
       merged: row.state === 'done' && row.ref === config.base,
-      tasks: parseTasks(f.tasks),
       acs,
       acsPassed: acs.filter((a) => a.verdict === 'pass').length,
       note: parseLastNote(f.progress),

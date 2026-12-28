@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isAlive, parseBatch } from '../src/project.js';
-import { buildSnapshot, parseAcs, parseLastNote, parseTasks, readAcs } from '../src/snapshot.js';
+import { buildSnapshot, parseAcs, parseLastNote, readAcs } from '../src/snapshot.js';
 
 const SPEC = '# T\n<!-- e.g.\n### `AC-09` Example\n-->\n## Acceptance criteria\n\n### `AC-01` One\n\n- **Type:** `e2e`\n\n### `AC-02` Two\n';
 const report = (acs, signoffs = {}) => JSON.stringify({ acs, signoffs });
@@ -13,13 +13,6 @@ const snap = ({ rows = [], files = {}, records = {}, branch = 'main', ...rest } 
 });
 
 describe('the documents', () => {
-  it('reads tasks and leaves out the example in the template comment', () => {
-    const text = '# Tasks\n<!-- e.g.\n- [ ] `T-01` Example\n-->\n- [x] `T-01` First\n  - **Covers:** `AC-01`\n- [ ] `T-02` Second `x`\n- [ ] `T-03` Third\n';
-    assert.deepEqual(parseTasks(text), { done: 1, total: 3, next: { id: 'T-02', title: 'Second `x`' } });
-    assert.deepEqual(parseTasks('- [X] `T-01` A\n'), { done: 1, total: 1, next: null });
-    assert.deepEqual(parseTasks(null), { done: 0, total: 0, next: null });
-  });
-
   it('reads the ACs and the last progress entry', () => {
     assert.deepEqual(parseAcs(SPEC), [{ id: 'AC-01', title: 'One' }, { id: 'AC-02', title: 'Two' }]);
     assert.deepEqual(parseLastNote('# P\n<!--\n## example\n-->\n## day 1\n\n- a\n\n## day 2\n\n- b\n- c\n'), { title: 'day 2', body: '- b\n- c' });

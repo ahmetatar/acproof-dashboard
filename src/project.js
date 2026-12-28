@@ -10,7 +10,7 @@ import { run } from './acproof.js';
 const CONFIG_FILE = '.acproof/config.json';
 const DEFAULTS = { base: 'main', featuresDir: 'docs/features', featureBranch: 'feature/', maxIterations: 10 };
 const RECORDS = ['acproof-loop', 'acproof-stop', 'acproof-phase-run', 'acproof-run', 'acproof-test-swap', 'acproof-dashboard', 'acproof-pr.json', 'acproof-pr-wait.json', 'acproof-activity'];
-const FEATURE_FILES = { spec: 'spec.md', tasks: 'tasks.md', progress: 'progress.md', report: 'report.json' };
+const FEATURE_FILES = { spec: 'spec.md', progress: 'progress.md', report: 'report.json' };
 
 async function git(root, args, input) {
   const r = await run('git', args, { cwd: root, input });
@@ -108,10 +108,10 @@ export class Project {
    * @param {string} featuresDir
    * @param {string | null} branch the checked-out branch
    * @returns {Promise<Map<string, FeatureFiles>>}
-   * @typedef {{ spec: string | null, tasks: string | null, progress: string | null, report: string | null, specAt: number | null }} FeatureFiles
+   * @typedef {{ spec: string | null, progress: string | null, report: string | null, specAt: number | null }} FeatureFiles
    */
   async featureFiles(rows, featuresDir, branch) {
-    const out = new Map(rows.map((r) => [r.id, { spec: null, tasks: null, progress: null, report: null, specAt: modified(join(this.root, featuresDir, r.id, FEATURE_FILES.spec)) }]));
+    const out = new Map(rows.map((r) => [r.id, { spec: null, progress: null, report: null, specAt: modified(join(this.root, featuresDir, r.id, FEATURE_FILES.spec)) }]));
     const wanted = [];
     for (const { id, ref } of rows) {
       if (!ref) continue;
