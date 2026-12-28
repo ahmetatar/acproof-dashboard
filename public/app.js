@@ -206,7 +206,6 @@ function drawHero(s) {
   $('criteria').hidden = $('tasks').hidden = !f;
   $('agents').hidden = !s.agents.length;
   setText($('agents-value'), `${s.agents.length} at work`);
-  $('hero').classList.toggle('brief', !f);
   const state = $('job-state');
   state.hidden = false;
   if (!f) {
@@ -364,6 +363,7 @@ const ASK = {
 
 function drawTickets(s) {
   drawPulls(s);
+  setText($('waiting-count'), s.waiting.length ? String(s.waiting.length) : '');
   $('waiting-none').hidden = s.waiting.length > 0 || !s.loaded;
   keyed($('tickets'), s.waiting, (w) => `${w.kind}/${w.id}/${w.ac ?? ''}/${w.pull ?? ''}`, (w) => {
     const li = h('li', { className: 'ticket', data: { kind: w.kind } }, h('span', { className: 'you' }, KIND[w.kind]), about());
@@ -524,6 +524,7 @@ function underWay(s) {
 }
 
 function drawPhases(s) {
+  $('plan-none').hidden = !s.loaded || s.phases.length > 0;
   const active = underWay(s);
   keyed($('columns'), untangled(s), (p) => String(p.n), (p) => h('div', { className: 'phase' },
     h('div', { className: 'phase-head' }, h('h3', {}, `Phase ${p.n}`), h('p', { className: 'tally' }),
@@ -575,8 +576,9 @@ function markEdges() {
   el.classList.toggle('more-right', el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
 }
 document.querySelector('.scroll').onscroll = markEdges;
+$('tickets').onscroll = () => $('tickets').classList.toggle('scrolled', $('tickets').scrollTop > 2);
 
-/** Scrolls the phases sideways to the current feature when it changes, never on any other update. */
+/** Scrolls the phases to the current feature when it changes, never on any other update. */
 let scrolledTo = null;
 function showCurrent(id) {
   if (id === scrolledTo) return;
@@ -586,6 +588,7 @@ function showCurrent(id) {
   const scroll = document.querySelector('.scroll');
   const [c, view] = [card.getBoundingClientRect(), scroll.getBoundingClientRect()];
   if (c.left < view.left || c.right > view.right) scroll.scrollLeft += c.left + c.width / 2 - view.left - view.width / 2;
+  if (c.top < view.top || c.bottom > view.bottom) scroll.scrollTop += c.top + c.height / 2 - view.top - view.height / 2;
 }
 
 /**

@@ -72,32 +72,15 @@
 
   <p class="notice" id="notice" role="status" hidden></p>
 
-  <main id="main" hidden>
-    <section class="panel hero" id="hero" aria-labelledby="headline">
-      <div class="job">
-        <h1 id="headline"><span id="headline-text"></span></h1>
-        <p class="job-state" id="job-state"></p>
-        <ol class="steps" id="steps" aria-label="Steps of this feature"></ol>
-        <div class="counts" id="counts">
-          <button class="count" id="criteria" type="button" aria-haspopup="dialog">
-            <span class="count-name">Acceptance criteria</span>
-            <span class="count-value" id="criteria-value"></span>
-            <span class="count-note" id="criteria-note"></span>
-            <span class="count-more">See the list</span>
-          </button>
-          <div class="count" id="tasks">
-            <span class="count-name">Tasks</span>
-            <span class="count-value" id="tasks-value"></span>
-            <span class="count-note" id="tasks-note"></span>
-          </div>
-          <div class="count" id="agents">
-            <span class="count-name">Subagents</span>
-            <span class="count-value" id="agents-value"></span>
-            <span class="count-note" id="agents-note"></span>
-          </div>
-        </div>
-      </div>
+  <!-- The board: the agent's side on the left, the work in the middle, your side on the right. -->
+  <main class="board" id="main" hidden>
+    <section class="panel job" aria-labelledby="headline">
+      <h1 id="headline"><span id="headline-text"></span></h1>
+      <p class="job-state" id="job-state"></p>
+      <ol class="steps" id="steps" aria-label="Steps of this feature"></ol>
+    </section>
 
+    <section class="agent-side" aria-label="The agent">
       <div class="stage" id="stage">
         <svg class="wheel" viewBox="6 6 236 238" aria-hidden="true">
           <path class="stand" d="M136 112L84 240M136 112l52 128M66 240h142"/>
@@ -115,10 +98,29 @@
         </div>
       </div>
 
+      <div class="counts" id="counts">
+        <button class="count" id="criteria" type="button" aria-haspopup="dialog">
+          <span class="count-name">Acceptance criteria</span>
+          <span class="count-value" id="criteria-value"></span>
+          <span class="count-note" id="criteria-note"></span>
+          <span class="count-more">See the list</span>
+        </button>
+        <div class="count" id="tasks">
+          <span class="count-name">Tasks</span>
+          <span class="count-value" id="tasks-value"></span>
+          <span class="count-note" id="tasks-note"></span>
+        </div>
+        <div class="count" id="agents">
+          <span class="count-name">Subagents</span>
+          <span class="count-value" id="agents-value"></span>
+          <span class="count-note" id="agents-note"></span>
+        </div>
+      </div>
     </section>
 
     <section class="panel plan" aria-labelledby="plan-title">
       <h2 id="plan-title">Phases</h2>
+      <p class="quiet" id="plan-none" hidden>None planned yet.</p>
       <div class="scroll">
         <div class="phases" id="phases">
           <svg class="links" id="links" aria-hidden="true"></svg>
@@ -127,16 +129,18 @@
       </div>
     </section>
 
-    <section class="panel waiting" id="waiting" aria-labelledby="waiting-title">
-      <div class="waiting-head"><h2 id="waiting-title">Waiting on you</h2><p class="github" id="github"></p></div>
-      <p class="quiet" id="waiting-none">Nothing right now.</p>
-      <ul class="tickets" id="tickets"></ul>
-    </section>
+    <div class="your-side">
+      <section class="panel waiting" id="waiting" aria-labelledby="waiting-title">
+        <div class="waiting-head"><h2 id="waiting-title">Waiting on you <span class="tally" id="waiting-count"></span></h2><p class="github" id="github"></p></div>
+        <p class="quiet" id="waiting-none">Nothing right now.</p>
+        <ul class="tickets" id="tickets"></ul>
+      </section>
 
-    <section class="panel others" id="others" aria-labelledby="others-title" hidden>
-      <h2 id="others-title"></h2>
-      <ul class="pulls" id="pulls"></ul>
-    </section>
+      <section class="panel others" id="others" aria-labelledby="others-title" hidden>
+        <h2 id="others-title"></h2>
+        <ul class="pulls" id="pulls"></ul>
+      </section>
+    </div>
   </main>
 
 </div>

@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The page is a board that fits the window: the agent with its counts on the left, the feature and the phases in the
+  middle, what waits on you and the pull requests on the right. Only a long list scrolls, inside its own panel. The side
+  of whoever has the turn is lit, blue for the agent and yellow for you.
+- "Waiting on you" says how many things wait.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added
