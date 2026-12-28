@@ -68,13 +68,15 @@ h2, h3 { font-size: 16px; font-weight: 650; line-height: 1.3; }
 .project { font-size: 18px; font-weight: 720; }
 .branch { font: 13px/1.5 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
 .phase-run { font-size: 14px; color: var(--ink-2); }
+/* always there, empty or not, and never wider than what is left: a message that comes or goes moves nothing */
+.status { flex: 1 1 0; min-width: 0; min-height: 1.5em; font-size: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .themes { margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--card); box-shadow: var(--lift); }
 .themes button { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border: 0; border-radius: 99px; background: none; color: var(--ink-2); font-size: 14px; font-weight: 600; }
 .themes [aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .panel { padding: 16px 18px; border-radius: var(--round); background: var(--card); box-shadow: var(--lift); }
 .panel > h2, .waiting-head h2, .criteria-head h2 { font-size: 17px; font-weight: 720; line-height: 1.2; }
-.notice { flex: none; max-height: 30dvh; overflow: auto; margin: var(--gap) var(--gap) 0; padding: 12px 16px; border-radius: 14px; background: var(--card); box-shadow: var(--lift); white-space: pre-wrap; overflow-wrap: anywhere; }
-.notice.bad { box-shadow: 0 0 0 2px var(--critical); }
+/* a problem lies over the page, at the bottom, so that it does not push the board down */
+.notice { position: fixed; z-index: 5; bottom: 16px; left: 50%; translate: -50%; width: max-content; max-width: min(720px, 100vw - 32px); max-height: 30dvh; overflow: auto; padding: 12px 16px; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 2px var(--critical), 0 8px 32px rgb(7 8 10 / .3); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ── the board: the criteria, the work, your side ─────────────────────────────────────────────────────────────── */
 .board { position: relative; isolation: isolate; flex: 1; display: grid; gap: var(--gap); padding: var(--gap); grid-template: 'criteria job you' auto 'criteria plan you' minmax(0, 1fr) / clamp(264px, 19vw, 360px) minmax(0, 1fr) clamp(320px, 23vw, 420px); }
@@ -132,10 +134,10 @@ h1.longer { font-size: 25px; line-height: 1.12; }
 .steps li:last-child { justify-items: end; }
 .steps li::before { content: ''; position: absolute; top: 39px; left: 11px; width: calc((100cqw - 22px) / 5); height: 4px; background: var(--rule); }
 .steps li:last-child::before { content: none; }
-.steps .past::before { background: var(--deep); }
+.steps .past::before { background: var(--good); }
 .steps .dot { position: relative; width: 22px; height: 22px; display: grid; place-items: center; background: var(--card); border: 2px solid var(--rule); border-radius: 50%; }
 .steps .dot .icon { width: 12px; height: 12px; stroke-width: 2.6; display: none; }
-.steps .past .dot { background: var(--deep); border-color: var(--deep); color: var(--on-deep); }
+.steps .past .dot { background: var(--good); border-color: var(--good); color: var(--card); }
 .steps .past .dot .icon, .steps .end .dot .icon { display: block; }
 .steps .past, .steps .now { color: var(--ink); }
 .steps .now .step-name { font-weight: 720; }
@@ -216,7 +218,7 @@ h1.longer { font-size: 25px; line-height: 1.12; }
 .scroll.more-left { --l: 56px; }
 .scroll.more-right { --r: 56px; }
 .phases { position: relative; min-width: min-content; min-height: 100%; display: grid; }
-.columns { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: max(clamp(42px, 3.4vw, 72px), min(150px, (var(--lanes, 0) + 1) * 13px)); }
+.columns { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: max(36px, min(150px, (var(--lanes, 0) + 1) * 13px)); }
 /* each phase is a lane from top to bottom; the lines run between the lanes */
 .phase { --lane: color-mix(in srgb, var(--raised) 55%, var(--card)); display: grid; grid-template-rows: auto 1fr; padding-bottom: 8px; border-radius: 12px; background: var(--lane); box-shadow: 0 0 0 8px var(--lane); }
 .phase-head { position: sticky; z-index: 2; top: 0; padding: 4px 0; background: var(--lane); display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin-bottom: 10px; font-size: 14px; }
@@ -287,12 +289,15 @@ dialog::backdrop { background: rgb(7 8 10 / .5); }
   .others { max-height: 45%; flex-shrink: 0; }
 }
 @media (max-width: 1199px) {
+  /* the page scrolls: its end can be read above a problem */
+  .sheet:has(> .notice:not([hidden])) { padding-bottom: calc(30dvh + 32px); }
   .board { grid-template: 'criteria job' auto 'criteria you' 1fr 'plan plan' auto / 260px minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
   .board { display: flex; flex-direction: column; }
   .steps li { font-size: 13px; font-stretch: 84%; }
   .owner { font-size: 12px; gap: 4px; }
+  .status { order: 1; flex-basis: 100%; }
   .phases { min-width: 0; }
   .toggle { display: block; }
   .phase.closed .phase-head { margin-bottom: 0; }

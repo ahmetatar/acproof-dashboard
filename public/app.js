@@ -172,27 +172,26 @@ function draw() {
   drawTitle(s);
 }
 
+/** What goes on is a line in the header; a problem, which can be long, lies over the page. Neither moves the board. */
 function drawNotice() {
   const s = snapshot;
-  const el = $('notice');
-  let text = '';
-  let bad = true;
+  let problem = '';
+  let status = '';
   if (!online) {
-    text = s
+    problem = s
       ? `No connection to the dashboard. This is how things were at ${clock(seenAt)}. If it does not come back, start the dashboard again.`
       : 'No connection to the dashboard. Start it again.';
   } else if (s?.error) {
-    text = `${s.loaded ? 'The features below are from before this problem' : 'The features cannot be read'} (${clock(s.error.at)}):\n${s.error.message}`;
+    problem = `${s.loaded ? 'The features below are from before this problem' : 'The features cannot be read'} (${clock(s.error.at)}):\n${s.error.message}`;
   } else if (s?.busy) {
-    bad = false;
-    text = `${s.running ?? 'An acproof run'} is ${s.running ? 'running' : 'unfinished'}. The features update when it ends.`;
+    status = `${s.running ?? 'An acproof run'} is ${s.running ? 'running' : 'unfinished'}. The features update when it ends.`;
   } else if (!s?.loaded) {
-    bad = false;
-    text = 'Reading the plan…';
+    status = 'Reading the plan…';
   }
-  setText(el, text);
-  el.hidden = !text;
-  el.classList.toggle('bad', bad);
+  setText($('status'), status);
+  $('status').title = status; // it is cut off where there is no room
+  setText($('notice'), problem);
+  $('notice').hidden = !problem;
 }
 
 function drawHero(s) {

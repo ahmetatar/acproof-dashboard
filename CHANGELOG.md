@@ -5,6 +5,17 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The phases stand closer together, which leaves the cards more room; the space between them only grows with the lines
+  that run through it.
+- The steps a feature is through are green, so that the one it is on, blue or yellow, stands out.
+
+### Fixed
+
+- A message no longer pushes the page down when it comes and up when it goes. What goes on is a line in the header, and
+  a problem lies over the bottom of the page.
+
 ## [0.7.0] - 2026-12-28
 
 ### Changed
