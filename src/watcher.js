@@ -30,6 +30,7 @@ export class Watcher {
     this.signature = null;
     this.planError = null;
     this.readError = null;
+    this.ended = null; // the last run, until what it wrote is read: else the page goes back to before it for a moment
     this.json = null;
     this.listeners = new Set();
     this.refreshing = null;
@@ -93,6 +94,7 @@ export class Watcher {
     let records = this.project.readRecords();
     try {
       this.config = this.project.config();
+      if (records.run) this.ended = records.run;
       if (!isBusy(records)) {
         const signature = await this.project.signature(this.config.featuresDir);
         if (signature !== this.signature) {
@@ -100,6 +102,7 @@ export class Watcher {
           await this.#readFeatures(signature);
           records = this.project.readRecords();
         }
+        this.ended = null;
       }
       this.readError = null;
     } catch (e) {
@@ -131,7 +134,7 @@ export class Watcher {
       config: this.config,
       rows: this.rows,
       files: this.files,
-      records,
+      records: { ...records, ended: this.ended },
       github: this.github,
       error: this.readError ?? this.planError,
     }));

@@ -41,7 +41,10 @@
     </div>
   </header>
 
-  <p class="notice" id="notice" role="status" hidden></p>
+  <div class="notice" id="notice" hidden>
+    <p id="notice-text" role="status"></p>
+    <button class="close" id="notice-close" type="button">Hide</button>
+  </div>
 
   <!-- The board: the criteria on the left, the work in the middle, your side on the right. -->
   <main class="board" id="main" hidden>
@@ -79,15 +82,15 @@
     </section>
 
     <div class="your-side">
+      <section class="panel others" id="others" aria-labelledby="others-title" hidden>
+        <h2 id="others-title"></h2>
+        <ul class="pulls" id="pulls"></ul>
+      </section>
+
       <section class="panel waiting" id="waiting" aria-labelledby="waiting-title">
         <div class="waiting-head"><h2 id="waiting-title">Waiting on you <span class="tally" id="waiting-count"></span></h2><p class="github" id="github"></p></div>
         <p class="quiet" id="waiting-none">Nothing right now.</p>
         <ul class="tickets" id="tickets"></ul>
-      </section>
-
-      <section class="panel others" id="others" aria-labelledby="others-title" hidden>
-        <h2 id="others-title"></h2>
-        <ul class="pulls" id="pulls"></ul>
       </section>
     </div>
   </main>

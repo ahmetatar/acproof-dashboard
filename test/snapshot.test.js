@@ -59,6 +59,17 @@ describe('the snapshot', () => {
     assert.deepEqual(step('acproof gates a'), ['Build', 'Build']);
   });
 
+  it('shows how far the tests are while a verify runs, and until its report is read', () => {
+    const files = { a: { spec: SPEC, report: report([{ id: 'AC-01', verdict: 'fail', reason: 'old' }]) }, b: { spec: SPEC } };
+    const verdicts = (records) => snap({ rows: [row('a', 'failing'), row('b', 'approved')], files, records }).features.map((f) => f.acs.map((a) => a.verdict + a.reason));
+    const run = { pid: 1, what: 'acproof verify a', tests: { 'AC-01': 'pass', 'AC-02': 'running' } };
+    const idle = ['unverified', 'unverified'];
+    assert.deepEqual(verdicts({ run }), [['test-pass', 'test-running'], idle]);
+    assert.deepEqual(verdicts({ ended: run }), [['test-pass', 'test-running'], idle]);
+    assert.deepEqual(verdicts({ run: { ...run, tests: { 'AC-01': 'fail' } } }), [['test-fail', 'unverified'], idle]);
+    assert.deepEqual(verdicts({ run: { ...run, tests: undefined } }), [['failold', 'unverified'], idle], 'the gates run, or an older acproof');
+  });
+
   it('takes the current feature from the checked-out branch', () => {
     const rows = [row('a', 'approved')];
     assert.equal(snap({ rows, branch: 'feature/a' }).current, 'a');
@@ -170,6 +181,14 @@ describe('the snapshot', () => {
       assert.deepEqual(does([start, { event: 'agent-end', id: 'a1' }, { ...start, at: 200 }]).agents.map((a) => a.at), [200], 'resumed');
       assert.deepEqual(does([start, stop()]).agents, []);
       assert.deepEqual(does([stop({ id: 'a2', type: 'subagent', agent: 'acproof:evaluator', label: 'x' })]).agents.map((a) => a.name), ['Evaluator']);
+    });
+
+    it('marks what waits for the evaluator while it works on the current feature', () => {
+      const acs = report([{ id: 'AC-01', verdict: 'pending', reason: 'waiting' }, { id: 'AC-02', verdict: 'needs-human', reason: 'look' }]);
+      const files = { a: { spec: SPEC, report: acs }, b: { spec: SPEC, report: acs } };
+      const verdicts = (type) => does([{ ...start, type }], { rows: [row('a', 'unevaluated'), row('b', 'unevaluated')], files, branch: 'feature/a' }).features.map((f) => f.acs.map((a) => a.verdict));
+      assert.deepEqual(verdicts('acproof:evaluator'), [['judging', 'needs-human'], ['pending', 'needs-human']]);
+      assert.deepEqual(verdicts('acproof:spec-reviewer')[0], ['pending', 'needs-human']);
     });
 
     it('waits, not stopped, while something runs in the background', () => {

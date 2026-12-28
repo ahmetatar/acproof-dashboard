@@ -110,14 +110,20 @@ describe('the dashboard on a real project', () => {
     const page = listen(server.port);
     try {
       await page.next((s) => s.loaded && s.project.branch === 'main');
-      repo.record('acproof-run', { pid: process.pid, what: 'acproof verify orders' });
+      const first = (s) => s.features[0].acs[0];
+      const id = first(JSON.parse((await ask(server.port, '/api/snapshot')).body)).id;
+      const feature = JSON.parse((await ask(server.port, '/api/snapshot')).body).features[0].id;
+      repo.record('acproof-run', { pid: process.pid, what: `acproof verify ${feature}`, tests: { [id]: 'running' } });
       const busy = await page.next((s) => s.busy);
-      assert.deepEqual([busy.running, busy.features[0].step], ['acproof verify orders', 'Done']);
+      assert.equal(first(busy).verdict, 'test-running');
+      assert.deepEqual([busy.running, busy.features[0].step], [`acproof verify ${feature}`, 'Done']);
       repo.write(plan, `${repo.read(plan)}\n### \`late\` Late\n\nLater.\n`);
       await new Promise((r) => { setTimeout(r, 500); });
       assert.equal(JSON.parse((await ask(server.port, '/api/snapshot')).body).features.length, 2, 'the plan is not read during the run');
       repo.rm('.git/acproof-run');
-      await page.next((s) => !s.busy && s.features.length === 3);
+      assert.equal(first(await page.next((s) => !s.busy)).verdict, 'test-running', 'not back to before the run while its result is read');
+      const after = await page.next((s) => !s.busy && s.features.length === 3);
+      assert.notEqual(first(after).verdict, 'test-running');
       repo.write(plan, repo.read(plan).replace('### `late` Late', '### `late` Late\n\n- **Depends:** `nobody`'));
       const broken = await page.next((s) => s.error);
       assert.match(broken.error.message, /nobody/);

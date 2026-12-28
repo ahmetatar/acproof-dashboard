@@ -22,6 +22,10 @@ const VERDICTS = {
   'needs-human': ['Needs your sign-off', 'needs-human'],
   pending: ['Tests pass, not judged yet', 'unevaluated'],
   unverified: ['Not verified', 'no-spec'],
+  'test-running': ['Its test runs now', 'running'],
+  'test-pass': ['Test passed, not judged yet', 'done'],
+  'test-fail': ['Test failed', 'failing'],
+  judging: ['Tests pass, being judged now', 'unevaluated'],
 };
 const LOOP = { working: 'Agent working', waiting: 'Agent waiting', stopped: 'Agent stopped' };
 const WHY = {
@@ -172,6 +176,13 @@ function draw() {
   drawTitle(s);
 }
 
+/** The problem the reader hid; another one, or the same after it was gone, shows again. */
+let hidden = '';
+$('notice-close').onclick = () => {
+  hidden = $('notice-text').textContent;
+  drawNotice();
+};
+
 /** What goes on is a line in the header; a problem, which can be long, lies over the page. Neither moves the board. */
 function drawNotice() {
   const s = snapshot;
@@ -190,8 +201,9 @@ function drawNotice() {
   }
   setText($('status'), status);
   $('status').title = status; // it is cut off where there is no room
-  setText($('notice'), problem);
-  $('notice').hidden = !problem;
+  if (!problem) hidden = '';
+  setText($('notice-text'), problem);
+  $('notice').hidden = !problem || problem === hidden;
 }
 
 function drawHero(s) {
@@ -236,7 +248,9 @@ function drawHero(s) {
 /** The current feature's criteria, the open ones first with why; the reasons of those that passed are in the details. */
 function drawCriteria(s, f) {
   const acs = f?.acs ?? [];
-  setText($('criteria-value'), acs.length ? `${f.acsPassed} of ${acs.length} passed` : '');
+  const tested = acs.filter((a) => a.verdict === 'test-pass' || a.verdict === 'test-fail').length;
+  const testing = tested > 0 || acs.some((a) => a.verdict === 'test-running');
+  setText($('criteria-value'), !acs.length ? '' : testing ? `${tested} of ${acs.length} tested` : `${f.acsPassed} of ${acs.length} passed`);
   $('criteria-value').hidden = $('criteria-more').hidden = !acs.length;
   setText($('criteria-none'), !s.loaded || acs.length ? '' : f ? 'None written yet.' : 'They are shown for the feature whose branch is checked out.');
   $('criteria-none').hidden = !$('criteria-none').textContent;
@@ -245,7 +259,8 @@ function drawCriteria(s, f) {
 
 /** Criteria as list items, the open ones first; `why` says for which the evaluator's reason is written out. */
 function acItems(acs, why) {
-  return [...acs].sort((a, b) => (a.verdict === 'pass') - (b.verdict === 'pass')).map((a) => {
+  const through = (a) => a.verdict === 'pass' || a.verdict === 'test-pass'; // so the test that runs is at the top
+  return [...acs].sort((a, b) => through(a) - through(b)).map((a) => {
     const [label, name] = VERDICTS[a.verdict] ?? [a.verdict, 'no-spec'];
     return h('li', { data: { verdict: a.verdict } },
       icon(name),

@@ -36,14 +36,16 @@ do: they mark `.git/acproof-loop` as stopped. An interrupt needs Claude Code 2.1
   when it is yours. Without the plugin above, a turn you interrupt stays "working" with
   an old signal; a Claude Code that was killed always does.
 - **Acceptance criteria**: how many have passed, and all of them, the open ones first with the evaluator's reasons.
+  While `acproof verify` runs, the one whose test runs is marked and each result shows as it comes (acproof 2.2 or later).
+  The evaluator records its verdicts all at once, so while it works all that wait for it are marked.
   "Details" adds the reasons of those that passed and the last progress note.
 - **What it does**: planning, writing specs, building, verifying or evaluating, and every subagent at work. A spec is
   written on the base, so its feature is shown once its `spec.md` was changed. This needs the plugin: its hooks
   record it in `.git/acproof-activity`. A dev server left in the background counts as the loop waiting; the page names it.
 - **Waiting on you**: specs to approve, criteria to sign off, features to review and merge. It gives you the slash
   command to paste into Claude Code.
-- **Pull requests**: under it, every open pull request on GitHub with its checks. One of a done feature is in the
-  feature's row above when it needs you: to review and merge, or because CI failed, it conflicts, it is a draft or
+- **Pull requests**: above it, every open pull request on GitHub with its checks. One of a done feature is in the
+  feature's row under "Waiting on you" when it needs you: to review and merge, or because CI failed, it conflicts, it is a draft or
   commits are not pushed. While CI runs, or the agent fixes it (the `pr` extension), it is not your turn. A feature merged
   on GitHub asks you to pull.
 - **Phases**: every feature with its state, and lines to what it is built on (a dependency that another one

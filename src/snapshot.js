@@ -73,20 +73,33 @@ export function readAcs(state, spec, report) {
 }
 
 /**
+ * The ACs while something works on them. A verify that runs says how far their tests are, and what an earlier report said
+ * no longer counts: `test-running`, `test-pass`, `test-fail`, or `unverified` for one whose turn has not come. The
+ * evaluator takes them in any order and records all its verdicts at once, so all that wait for it are `judging`.
+ * @param {ReturnType<typeof readAcs>} acs
+ * @param {{ tests: Record<string, string> | null | undefined, judging: boolean }} now tests: null before the first one runs
+ */
+function liveAcs(acs, { tests, judging }) {
+  if (tests) return acs.map((a) => ({ ...a, verdict: Object.hasOwn(tests, a.id) ? `test-${tests[a.id]}` : 'unverified', reason: '', signedOff: false }));
+  return judging ? acs.map((a) => (a.verdict === 'pending' ? { ...a, verdict: 'judging', reason: '' } : a)) : acs;
+}
+
+/**
  * @param {{
  *   name: string,
  *   branch: string | null,
  *   config: { base: string, featureBranch: string, maxIterations: number },
  *   rows: import('./acproof.js').PlanRow[] | null,
  *   files: Map<string, import('./project.js').FeatureFiles>,
- *   records: { loop: any, stop: any, phaseRun: any, run: any, swapped: boolean, pr?: any, prWait?: any, activity?: string | null },
+ *   records: { loop: any, stop: any, phaseRun: any, run: any, ended?: any, swapped: boolean, pr?: any, prWait?: any, activity?: string | null },
  *   github?: { state: string, at: number | null, pulls: import('./github.js').Pull[], merged: import('./github.js').Merged[] },
  *   error: { message: string, at: number } | null,
- * }} input rows: null before the first plan was read
+ * }} input rows: null before the first plan was read. records.ended: the run that just ended, until its report is read
  */
 export function buildSnapshot({ name, branch, config, rows, files, records, github = NO_GITHUB, error }) {
   const running = records.run ? String(records.run.what ?? 'acproof') : null;
-  const verifying = /\bverify\s+(\S+)/.exec(running ?? '')?.[1] ?? null;
+  const run = records.run ?? records.ended;
+  const verifying = /\bverify\s+(\S+)/.exec(run?.what ?? '')?.[1] ?? null;
 
   const recorded = readLoop(records.loop);
   const activity = readActivity(records.activity, records.loop?.session);
@@ -108,7 +121,10 @@ export function buildSnapshot({ name, branch, config, rows, files, records, gith
     const f = files.get(row.id) ?? {};
     const writing = active && row.id === specced;
     const step = writing ? 'Spec' : STEP_OF[row.state] ?? 'Build';
-    const acs = readAcs(row.state, f.spec, f.report);
+    const acs = liveAcs(readAcs(row.state, f.spec, f.report), {
+      tests: verifying === row.id ? run.tests : null,
+      judging: row.id === current && agents.some((a) => a.name === 'Evaluator'),
+    });
     return {
       id: row.id,
       title: row.title || row.id,
