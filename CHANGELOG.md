@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 ### Changed
 
 - The robot and its wheel are gone. What the loop does is one line above the feature, and the left side is the feature's
