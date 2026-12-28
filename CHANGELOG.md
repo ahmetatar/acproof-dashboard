@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 ### Changed
 
 - The page no longer counts a feature's tasks: acproof 2.0 has no `tasks.md`.
