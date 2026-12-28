@@ -64,6 +64,12 @@ describe('the dashboard on a real project', () => {
   let project;
   before(async () => {
     repo = exampleRepo();
+    // acproof no longer writes tasks.md, but projects still have them
+    for (const [id, n] of [['orders', 2], ['create-order', 3]]) {
+      repo.write(`docs/features/${id}/tasks.md`, `# Tasks\n\n${Array.from({ length: n }, (_, i) => `- [x] \`T-0${i + 1}\` Task ${i + 1}\n`).join('')}`);
+    }
+    repo.git('add', '-A');
+    repo.git('commit', '-q', '--allow-empty', '-m', 'tasks');
     project = await openProject(join(repo.dir, 'src'));
     server = await startServer(new Watcher(project, ACPROOF, { interval: 100 }), 0);
   });
