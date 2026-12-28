@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
 ### Added
 
 - While `acproof verify` runs, the criteria show which one's test runs and how each before it ended (acproof 2.2 or
