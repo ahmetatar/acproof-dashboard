@@ -23,8 +23,6 @@ const VERDICTS = {
   pending: ['Tests pass, not judged yet', 'unevaluated'],
   unverified: ['Not verified', 'no-spec'],
 };
-/** What is said of the criteria that have not passed; one to sign off is under "Waiting on you". */
-const OPEN_ACS = { fail: 'failed', pending: 'not judged yet', unverified: 'not verified' };
 const LOOP = { working: 'Agent working', waiting: 'Agent waiting', stopped: 'Agent stopped' };
 const WHY = {
   prompt: '', // the state says it
@@ -202,10 +200,7 @@ function drawHero(s) {
   const total = s.features.length;
   const done = s.features.filter((x) => x.state === 'done').length;
   $('steps').hidden = !f;
-  $('counts').hidden = !f && !s.agents.length;
-  $('criteria').hidden = !f;
-  $('agents').hidden = !s.agents.length;
-  setText($('agents-value'), `${s.agents.length} at work`);
+  drawCriteria(s, f);
   const state = $('job-state');
   state.hidden = false;
   if (!f) {
@@ -237,11 +232,27 @@ function drawHero(s) {
     li.dataset.owner = owner;
     setText(li.querySelector('.owner'), now && yours ? 'Your turn' : owner === 'you' ? 'You' : 'Agent');
   });
+}
 
-  const count = (verdict) => f.acs.filter((a) => a.verdict === verdict).length;
-  $('criteria').disabled = !f.acs.length;
-  setText($('criteria-value'), f.acs.length ? `${f.acsPassed} of ${f.acs.length} passed` : 'None yet');
-  setText($('criteria-note'), Object.entries(OPEN_ACS).map(([v, label]) => count(v) && `${count(v)} ${label}`).filter(Boolean).join(', '));
+/** The current feature's criteria, the open ones first with why; the reasons of those that passed are in the details. */
+function drawCriteria(s, f) {
+  const acs = f?.acs ?? [];
+  setText($('criteria-value'), acs.length ? `${f.acsPassed} of ${acs.length} passed` : '');
+  $('criteria-value').hidden = $('criteria-more').hidden = !acs.length;
+  setText($('criteria-none'), !s.loaded || acs.length ? '' : f ? 'None written yet.' : 'They are shown for the feature whose branch is checked out.');
+  $('criteria-none').hidden = !$('criteria-none').textContent;
+  redraw($('criteria-list'), JSON.stringify(acs), acItems(acs, (a) => a.verdict !== 'pass'));
+}
+
+/** Criteria as list items, the open ones first; `why` says for which the evaluator's reason is written out. */
+function acItems(acs, why) {
+  return [...acs].sort((a, b) => (a.verdict === 'pass') - (b.verdict === 'pass')).map((a) => {
+    const [label, name] = VERDICTS[a.verdict] ?? [a.verdict, 'no-spec'];
+    return h('li', { data: { verdict: a.verdict } },
+      icon(name),
+      h('div', {}, h('b', {}, ...acName(a.id, a.title)), h('p', { className: 'verdict' }, a.signedOff ? 'Passed, signed off by a human' : label)),
+      a.reason && why(a) && h('p', { className: 'reason' }, ...inline(a.reason)));
+  });
 }
 
 function drawState(el, f) {
@@ -255,84 +266,17 @@ function drawState(el, f) {
 function drawLoop(s) {
   const l = s.loop;
   const state = l?.state ?? 'unknown';
-  const stage = $('stage');
-  stage.dataset.loop = state;
-  // the colour of the wheel: whose turn it is, else what the loop does
-  stage.dataset.light = !online ? 'off' : state === 'working' || state === 'waiting' ? state : s.waiting.length ? 'yours' : mood() === 'done' ? 'done' : 'off';
+  // whose turn it is, else what the loop does: it lights the board
+  $('main').dataset.light = !online ? 'off' : state === 'working' || state === 'waiting' ? state : s.waiting.length ? 'yours'
+    : state === 'stopped' && feature(s.current)?.state === 'done' ? 'done' : 'off';
   setText($('loop-state'), l ? loopLabel(s) : 'Loop state unknown');
   setText($('loop-why'), l ? loopWhy(s) : 'No signal yet. It needs an acproof that records the loop, and one prompt in Claude Code.');
   drawAge();
-  turnWheel();
 }
-
-/** What the loop panel plays: the loop's state, or `done` when it stopped on a feature that is. */
-function mood() {
-  const state = snapshot?.loop?.state ?? 'unknown';
-  return state === 'stopped' && feature(snapshot.current)?.state === 'done' ? 'done' : state;
-}
-
-// ── the wheel ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const still = matchMedia('(prefers-reduced-motion: reduce)');
-/** Degrees per second: a run while the agent works, a stroll while the loop waits, none once it stopped. */
-const SPEED = { working: 210, waiting: 48 };
-const wheel = { angle: 0, speed: 0, last: 0, frame: 0 };
-
-/** Gets the wheel to the speed of the loop's state; it takes a moment to start and to run out, as wheels do. */
-function turnWheel() {
-  if (still.matches) {
-    cancelAnimationFrame(wheel.frame);
-    wheel.frame = 0;
-    wheel.speed = 0;
-    return pose();
-  }
-  if (!wheel.frame && wheel.speed !== wheelTarget()) {
-    wheel.last = performance.now();
-    wheel.frame = requestAnimationFrame(turn);
-  }
-  if (!wheel.frame) pose();
-}
-
-const wheelTarget = () => (online ? SPEED[snapshot?.loop?.state] ?? 0 : 0);
-
-function turn(now) {
-  const dt = Math.min(0.05, (now - wheel.last) / 1000);
-  const target = wheelTarget();
-  wheel.last = now;
-  wheel.speed += (target - wheel.speed) * (1 - Math.exp(-dt * 1.6));
-  if (target === 0 && wheel.speed < 5) wheel.speed = 0;
-  wheel.angle = (wheel.angle + wheel.speed * dt) % 3600;
-  drawWheel();
-  // the legs go by the wheel, so that they start, slow down and stop with it
-  $('runner').style.setProperty('--swing', Math.sin((wheel.angle * Math.PI) / 36).toFixed(3));
-  pose();
-  wheel.frame = wheel.speed || target ? requestAnimationFrame(turn) : 0;
-}
-
-/** The rungs go from the front rim to the rear one, so each is moved along the rim, not turned. */
-function drawWheel() {
-  $('spokes').setAttribute('transform', `rotate(${wheel.angle.toFixed(2)} 136 112)`);
-  [...$('rungs').children].forEach((rung, i, all) => {
-    const a = ((wheel.angle + (i * 360) / all.length) * Math.PI) / 180;
-    rung.setAttribute('transform', `translate(${(112 + 100 * Math.cos(a)).toFixed(2)} ${(120 + 100 * Math.sin(a)).toFixed(2)})`);
-  });
-}
-
-function pose() {
-  const at = mood();
-  const moving = wheel.speed > 0 || (still.matches && wheelTarget() > 0);
-  const next = moving ? (wheel.speed > 90 || still.matches ? 'run' : 'stroll') : { stopped: 'sleep', done: 'cheer' }[at] ?? 'idle';
-  if ($('runner').dataset.pose !== next) $('runner').dataset.pose = next;
-}
-
-$('runner').append($('agent').content.firstElementChild.cloneNode(true));
-for (const [k, v] of Object.entries({ x: 68, y: 93, width: 104, height: 130 })) $('runner').firstElementChild.setAttribute(k, v);
-$('rungs').append(...Array.from({ length: 28 }, () => shape('path', { d: 'M0 0l24-8' })));
-drawWheel();
-still.onchange = () => { if (snapshot) draw(); };
 
 function drawAge() {
-  setText($('agents-note'), (snapshot?.agents ?? []).map((a) => (Date.now() - a.at < 60_000 ? `${a.name}, just started` : `${a.name}, for ${age(a.at).replace(' ago', '')}`)).join('; '));
+  const agents = (snapshot?.agents ?? []).map((a) => (Date.now() - a.at < 60_000 ? `${a.name}, just started` : `${a.name}, for ${age(a.at).replace(' ago', '')}`));
+  setText($('loop-agents'), agents.length ? `${agents.length === 1 ? 'Subagent' : 'Subagents'}: ${agents.join('; ')}` : '');
   const at = snapshot?.loop?.at;
   const it = snapshot?.iteration;
   const old = at && (Date.now() - at > 60_000 || snapshot.loop.state === 'stopped'); // a fresh signal is no news
@@ -572,7 +516,7 @@ function markEdges() {
   el.classList.toggle('more-right', el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
 }
 document.querySelector('.scroll').onscroll = markEdges;
-$('tickets').onscroll = () => $('tickets').classList.toggle('scrolled', $('tickets').scrollTop > 2);
+for (const el of [$('tickets'), $('criteria-list')]) el.onscroll = () => el.classList.toggle('scrolled', el.scrollTop > 2);
 
 /** Scrolls the phases to the current feature when it changes, never on any other update. */
 let scrolledTo = null;
@@ -584,7 +528,8 @@ function showCurrent(id) {
   const scroll = document.querySelector('.scroll');
   const [c, view] = [card.getBoundingClientRect(), scroll.getBoundingClientRect()];
   if (c.left < view.left || c.right > view.right) scroll.scrollLeft += c.left + c.width / 2 - view.left - view.width / 2;
-  if (c.top < view.top || c.bottom > view.bottom) scroll.scrollTop += c.top + c.height / 2 - view.top - view.height / 2;
+  // down only when most of it is out of view: the phases' names stay on top of what scrolls under them
+  if (c.top + c.height / 2 > view.bottom) scroll.scrollTop += c.top + c.height / 2 - view.top - view.height / 2;
 }
 
 /**
@@ -734,13 +679,7 @@ function drawDetail() {
   setText($('detail-id'), f.ref ? `${f.id} on ${f.ref}` : f.id);
   setText($('detail-text'), breakable(f.title));
   drawState($('detail-state'), f);
-  $('detail-acs').replaceChildren(...(f.acs.length ? [...f.acs].sort((a, b) => (a.verdict === 'pass') - (b.verdict === 'pass')).map((a) => {
-    const [label, name] = VERDICTS[a.verdict] ?? [a.verdict, 'no-spec'];
-    return h('li', { data: { verdict: a.verdict } },
-      icon(name),
-      h('div', {}, h('b', {}, ...acName(a.id, a.title)), h('p', { className: 'verdict' }, a.signedOff ? 'Passed, signed off by a human' : label)),
-      a.reason && h('p', { className: 'reason' }, ...inline(a.reason)));
-  }) : [h('li', {}, icon('no-spec'), 'None written yet.')]));
+  $('detail-acs').replaceChildren(...(f.acs.length ? acItems(f.acs, () => true) : [h('li', {}, icon('no-spec'), 'None written yet.')]));
   $('detail-note').replaceChildren(...(f.note ? drawNote(f.note) : ['No entry yet.']));
 }
 
@@ -756,7 +695,7 @@ function drawNote(note) {
   return [h('p', { className: 'tally' }, note.title), list];
 }
 
-$('criteria').onclick = () => openDetail(snapshot.current);
+$('criteria-more').onclick = () => openDetail(snapshot.current);
 $('detail-close').onclick = () => $('detail').close();
 $('detail').onclick = (e) => { if (e.target === $('detail')) $('detail').close(); };
 $('detail').onclose = () => { shown = null; };

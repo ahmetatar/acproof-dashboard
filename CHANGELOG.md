@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The robot and its wheel are gone. What the loop does is one line above the feature, and the left side is the feature's
+  acceptance criteria, the open ones first with the evaluator's reasons.
+
 ## [0.6.0] - 2026-12-28
 
 ### Changed

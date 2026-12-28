@@ -31,14 +31,15 @@ do: they mark `.git/acproof-loop` as stopped. An interrupt needs Claude Code 2.1
 - **The current feature**, from the checked-out branch, or the one whose spec is being written: its step (Spec, Approval, Build, Verify, Evaluate, Done)
   and its acceptance criteria. Its state is written next to it.
 - **Whose step it is**: over every step, the agent or you. The step under way blinks, yellow when it is your turn.
-- **The loop**: the agent runs in its wheel while it works, walks while the loop waits, and the wheel runs out when it
-  stops. The colour of the wheel says whose turn it is. Below it the state and why, the iteration of the run, and the
-  age of the last signal once it is a minute old. Without the plugin above, a turn you interrupt stays "working" with
+- **The loop**: one line above the feature with what the agent does and why, the subagents at work, the iteration of the
+  run, and the age of the last signal once it is a minute old. The page is lit blue while the agent has the turn, yellow
+  when it is yours. Without the plugin above, a turn you interrupt stays "working" with
   an old signal; a Claude Code that was killed always does.
-- **Acceptance criteria**: how many have passed and what is open. "See the list" opens them at the side with the evaluator's reasons, the open ones first, and the last progress note.
+- **Acceptance criteria**: how many have passed, and all of them, the open ones first with the evaluator's reasons.
+  "Details" adds the reasons of those that passed and the last progress note.
 - **What it does**: planning, writing specs, building, verifying or evaluating, and every subagent at work. A spec is
   written on the base, so its feature is shown once its `spec.md` was changed. This needs the plugin: its hooks
-  record it in `.git/acproof-activity`. A dev server left in the background keeps the robot walking; the page names it.
+  record it in `.git/acproof-activity`. A dev server left in the background counts as the loop waiting; the page names it.
 - **Waiting on you**: specs to approve, criteria to sign off, features to review and merge. It gives you the slash
   command to paste into Claude Code.
 - **Pull requests**: under it, every open pull request on GitHub with its checks. One of a done feature is in the
